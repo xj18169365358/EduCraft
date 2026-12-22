@@ -23,5 +23,5 @@ Windows 启动脚本准备 Python 虚拟环境和前端资源，启动仅监听�
 在 Windows x64 的 Python 3.13 开发环境中，可给发布脚本传入官方下载的嵌入式 ZIP 及其页面公布的 SHA-256。脚本校验文件、安装锁定的 Windows wheel、核对运行环境并生成带校验文件的便携 ZIP。Python 许可及依赖许可随包保存。[Python 3.13.15 官方发行页](https://www.python.org/downloads/release/python-31315/)
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\release.py v0.5.0 --embed-python C:\Downloads\python-3.13.15-embed-amd64.zip --runtime-sha256 d1f04d990aee1253d8569e8e5104e30fa9f5fa830899f14843448872d936a2cf
+.\.venv\Scripts\python.exe scripts\release.py v0.6.0 --embed-python C:\Downloads\python-3.13.15-embed-amd64.zip --runtime-sha256 d1f04d990aee1253d8569e8e5104e30fa9f5fa830899f14843448872d936a2cf
 ```

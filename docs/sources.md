@@ -11,3 +11,5 @@
 **导入报告书目** 根据阶段 0 已核对的目录和 DOI 登记人民教育出版社四年级语文上、下册的两条目录，以及 Black、Wiliam 的 *Assessment and Classroom Learning*（1998）。教材实际印次、论文方法及结论均需进一步核对。种子记录只含书目信息和来源网址。[电子教材目录](https://basic.smartedu.cn/tchMaterial) · [原始 DOI](https://doi.org/10.1080/0969595980050102)
 
 **地理扩展课标** 单独导入。在 2026 年 12 月 21 日对照中国政府网 PDF 第 11 页、印刷第 4 页，核对课程目标、人地协调观和综合思维三条短摘录。[地理课标原页](https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625877186721.pdf#page=11)
+
+**课堂反馈研究** 单独导入。Wisniewski、Zierer 和 Hattie 于 2020 年发表的元分析提供关于反馈内容和反馈形式的两条原文摘录。2026 年 12 月 22 日对照 Frontiers PDF 第 1 页核对文字、作者与 DOI，对照第 14 页及出版方网页核对许可。条目属于学术研究，引用时应说明方法局限及本班适用条件。[论文原页](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2019.03087/pdf#page=1) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
