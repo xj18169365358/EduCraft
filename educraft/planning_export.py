@@ -44,6 +44,10 @@ def export_blocks(view: dict):
     yield "heading", "教学过程", None
     if data["pathway"] in view["paths"]:
         yield "body", view["paths"][data["pathway"]], None
+    if data["activity_origin"] == "ai":
+        yield "meta", "教学过程含 AI 辅助设计，需教师核对并复核原文关联。", None
+    if data["generated_path_note"]:
+        yield "body", data["generated_path_note"], None
     for step in data["activities"]:
         yield "subheading", f"{step['name'] or '待补充的活动'}（{step['minutes']} 分钟）", None
         for field, label in (("teacher", "教师活动"), ("learner", "学生活动"), ("outcome", "预期产出"), ("risk", "实施调整")):
@@ -76,6 +80,9 @@ def export_blocks(view: dict):
         yield "subheading", "、".join(dict.fromkeys(item["use"] for item in references)), None
         yield "link", f"{source['title']}，{position}", quote["original_url"]
         yield "excerpt", quote["body"], None
+        if attribution := excerpt_attribution(source):
+            credit, license_url = attribution
+            yield "link", credit, license_url
         if state := entry.get("policy_classification"):
             yield "meta", f"政策状态：{VALIDITY_LABELS[state]}。", None
         if trust := entry.get("trust_classification"):
@@ -83,7 +90,7 @@ def export_blocks(view: dict):
         if entry.get("access") == "unavailable":
             yield "meta", "最近一次联网检查未能取得原文。", None
         for item in references:
-            yield "meta", f"{item['use']}：{STATUS_LABELS[item['status']]}。{item['reason']}", None
+            yield "meta", f"{item['use']}：{plan_reference_status(item)}。{item['reason']}", None
     yield "heading", "质量检查记录", None
     for item in view["quality"]:
         yield "subheading", f"{item['dimension']}（{item['result']}）", None
@@ -92,6 +99,20 @@ def export_blocks(view: dict):
 
 def valid_link(url: str) -> bool:
     return https_link(url)
+
+
+def plan_reference_status(reference: dict) -> str:
+    if reference["status"] == "verified" and reference["document"]["kind"] != "curriculum":
+        return "原文关联已核对"
+    return STATUS_LABELS[reference["status"]]
+
+
+def excerpt_attribution(source: dict) -> tuple[str, str] | None:
+    profile = source.get("source_profile") or {}
+    if license_name := profile.get("license_name"):
+        credit = " · ".join((profile["author"], source["organization"], source["edition"], license_name))
+        return credit, profile["license_url"]
+    return None
 
 
 def evidence_html(view: dict) -> str:
@@ -107,10 +128,17 @@ def evidence_html(view: dict) -> str:
             heading = escape(source["title"] + " · " + passage["section"] + position)
             url = passage["original_url"]
             origin = f'<a href="{escape(url, quote=True)}" rel="noreferrer">{heading}</a>' if valid_link(url) else heading
+            credit = ""
+            if attribution := excerpt_attribution(source):
+                label, license_url = attribution
+                credit_label = escape(label)
+                if valid_link(license_url):
+                    credit_label = f'<a href="{escape(license_url, quote=True)}" rel="noreferrer">{credit_label}</a>'
+                credit = f'<p class="note">{credit_label}</p>'
             trust = TRUST_LABELS.get(link.get("trust_classification"), "")
-            detail = " · ".join(part for part in (STATUS_LABELS[link["status"]], trust, link.get("trust_note"), link["reason"]) if part)
+            detail = " · ".join(part for part in (plan_reference_status(link), trust, link.get("trust_note"), link["reason"]) if part)
             items.append(f'<article><h3>{origin}</h3><blockquote>{escape(passage["body"])}</blockquote>'
-                         f'<p>{escape(detail)}</p></article>')
+                         f'{credit}<p>{escape(detail)}</p></article>')
         sections.append(f'<section><h2>{escape(layer["label"])}</h2><p class="note">{escape(layer["status"])} · '
                         f'{escape(layer["action"])}</p><p>{escape(layer["note"])}</p>{"".join(items)}</section>')
     alignments = []

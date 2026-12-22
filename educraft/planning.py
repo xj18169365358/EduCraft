@@ -90,6 +90,8 @@ class PlanData(BaseModel):
     assessment: LongText = ""
     teacher_check: ShortText = ""
     pathway: ShortText = ""
+    activity_origin: Literal["", "ai"] = ""
+    generated_path_note: LongText = ""
     suggestion_origins: dict[Section, Literal["offline", "ai"]] = Field(default_factory=dict)
     activities: Annotated[list[Activity], Field(max_length=12)]
     citations: Annotated[list[EvidenceChoice], Field(max_length=16)] = Field(default_factory=list)
@@ -420,8 +422,8 @@ def evidence_layers(data: PlanData, evidence: dict) -> list[dict]:
         ("课程标准", "", indexes_by_kind.get("curriculum", []), False, "从知识库关联适用学段及学科的课标摘录。"),
         ("教学内容依据", data.textbook_analysis, indexes_by_kind.get("textbook", []), bool(data.material_excerpt), "通过教材节选或章节位置说明教学内容。"),
         ("学情依据", learning, [], bool(learning), "填写来自课前任务或课堂观察的匿名学情。"),
-        ("教育理论", "", indexes_by_kind.get("research", []), False, "目前需要补充可核验的研究原文。"),
-        ("教学策略", "", strategy, False, "说明选择该策略的理由、条件和可替代路径。"),
+        ("教育理论", "", indexes_by_kind.get("research", []), False, "对照研究原文，说明研究方法和适用范围。"),
+        ("教学策略", data.generated_path_note, strategy, False, "说明选择该策略的理由、条件和可替代路径。"),
         ("教学活动", "", activities, False, "关联支持活动设计的原文，说明预期学生产出。"),
         ("教学评价", "", assessment, bool(data.alignments), "写明目标、活动、评价任务和达成判据的对应。"),
     ]

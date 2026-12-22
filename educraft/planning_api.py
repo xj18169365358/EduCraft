@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -17,7 +18,7 @@ from .planning import (
 )
 from .planning_export import docx_export, evidence_html, pdf_export
 from .planning_models import LessonPlan, LessonPlanVersion
-from .planning_suggestions import model_suggestion, offline_suggestion, suggestion_context, validate_model
+from .planning_suggestions import draft_paths, model_suggestion, offline_suggestion, redact, suggestion_context, validate_model
 
 
 router = APIRouter(prefix="/api/planning")
@@ -108,12 +109,15 @@ class SuggestionInput(BaseModel):
     reviewer_key: SecretStr = Field(default=SecretStr(""), max_length=512)
     allow_cloud: bool = False
     include_local_context: bool = False
+    output: Literal["paragraph", "paths"] = "paragraph"
 
 
 @router.post("/{key}/suggestions")
 def suggestion(key: PlanId, data: SuggestionInput, owner: Owner, db: DB):
     plan = plan_required(db, owner, key)
     if data.mode == "offline":
+        if data.output == "paths":
+            raise HTTPException(422, "生成两条待审路径需要启用模型。")
         return {"text": offline_suggestion(key, data.section), "label": "离线备课参考", "origin": "offline"}
     settings = db.get(ModelSettings, owner)
     reviewer = db.get(ModelReviewer, owner) if data.mode == "collaborate" else None
@@ -132,14 +136,23 @@ def suggestion(key: PlanId, data: SuggestionInput, owner: Owner, db: DB):
     explicit_review = data.reviewer_key.get_secret_value().strip()
     review_access = key_for(db, owner, reviewer.provider, explicit_review or (access if reviewer.provider == provider else "")) if reviewer else ""
     context = suggestion_context(key, data.section, quotes, saved.data, data.include_local_context)
+    if data.output == "paths":
+        context.update(section="教学路径比较", 课时分钟数=saved.data["duration"])
+        if data.include_local_context and saved.data.get("goals"):
+            context["已保存的教学目标"] = redact(saved.data["goals"][:1000])
     try:
         validate_model(provider, model, access, data.allow_cloud)
         if reviewer:
             validate_model(reviewer.provider, reviewer.model, review_access, data.allow_cloud)
-        text = model_suggestion(provider, model, access, context)
+        if data.output == "paths":
+            paths = draft_paths(provider, model, access, context)
+            text = json.dumps(paths, ensure_ascii=False)
+        else:
+            text = model_suggestion(provider, model, access, context)
     except ChainError as error:
         raise HTTPException(error.status, str(error)) from None
-    result = {"text": text, "label": "AI 设计建议，需教师复核", "origin": "ai"}
+    content = {"paths": paths} if data.output == "paths" else {"text": text}
+    result = {**content, "label": "AI 设计建议，需教师复核", "origin": "ai"}
     if reviewer:
         try:
             result["review"] = model_suggestion(reviewer.provider, reviewer.model, review_access, context, text)

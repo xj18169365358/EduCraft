@@ -22,6 +22,8 @@ from .net import NoRedirect
 
 CATALOG = Path(__file__).parent / "data" / "official_knowledge.json"
 EXPANDED_CATALOG = CATALOG.with_name("expanded_knowledge.json")
+RESEARCH_CATALOG = CATALOG.with_name("reviewed_research.json")
+FEEDBACK_RESEARCH_URL = "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2019.03087/pdf"
 MAX_DOCUMENT_BYTES = 64 * 1024**2
 APPROVED_HOSTS = {"www.gov.cn", "www.beijing.gov.cn"}
 STAGE_NAMES = {"all": "小学 初中 义务教育", "primary": "小学", "middle": "初中"}
@@ -68,20 +70,28 @@ def search_text(document: KnowledgeDocument, fields: dict, keywords: str = "") -
 
 
 def add_passage(db: Session, document: KnowledgeDocument, entry_key: str, fields: dict, *,
-                keywords: str = "", reviewed_at: str | None = None) -> int:
+                keywords: str = "", reviewed_at: str | None = None, reviewed_by: str | None = None) -> int:
     statement = insert(KnowledgePassage).values(
         document_id=document.id,
         entry_key=entry_key,
         search_text=search_text(document, fields, keywords),
         review_status="verified" if reviewed_at else "pending",
         reviewed_at=reviewed_at,
-        reviewed_by="官方资料原页校对" if reviewed_at else None,
+        reviewed_by=reviewed_by if reviewed_at else None,
         **fields,
     ).on_conflict_do_nothing(index_elements=[KnowledgePassage.entry_key])
     return db.execute(statement).rowcount
 
 
 def import_official(db: Session, pack: Path = CATALOG) -> dict:
+    return import_passage_pack(db, pack, "official", "官方资料原页校对")
+
+
+def import_research(db: Session) -> dict:
+    return import_passage_pack(db, RESEARCH_CATALOG, "research", "出版方论文原页校对")
+
+
+def import_passage_pack(db: Session, pack: Path, prefix: str, reviewer: str) -> dict:
     catalog = json.loads(pack.read_text(encoding="utf-8"))
     inserted_documents = inserted_passages = 0
     for entry in catalog["documents"]:
@@ -96,8 +106,8 @@ def import_official(db: Session, pack: Path = CATALOG) -> dict:
         for passage in entry["passages"]:
             values = {key: value for key, value in passage.items() if key not in {"key", "keywords"}}
             inserted_passages += add_passage(
-                db, document, f"official:{document.id}:{passage['key']}", values,
-                keywords=passage.get("keywords", ""), reviewed_at=catalog["review_date"],
+                db, document, f"{prefix}:{document.id}:{passage['key']}", values,
+                keywords=passage.get("keywords", ""), reviewed_at=catalog["review_date"], reviewed_by=reviewer,
             )
     db.commit()
     return {"documents_added": inserted_documents, "passages_added": inserted_passages}
@@ -233,9 +243,10 @@ def find_related(db: Session, query: str, status: str, kind: str, subject: str, 
 
 def check_original(document: KnowledgeDocument) -> SourceProbe:
     url = urlsplit(document.url)
-    if not document.sha256 or url.scheme != "https" or url.netloc not in APPROVED_HOSTS or url.username or url.fragment:
-        return SourceProbe("unavailable", "此地址未配置官方访问检查。")
-    request = Request(document.url, headers={"User-Agent": "EduCraft/0.2 (official source check)"})
+    approved = url.netloc in APPROVED_HOSTS or (document.kind == "research" and document.url == FEEDBACK_RESEARCH_URL)
+    if not document.sha256 or url.scheme != "https" or not approved or url.username or url.fragment:
+        return SourceProbe("unavailable", "此地址未配置原文检查。")
+    request = Request(document.url, headers={"User-Agent": "EduCraft/0.5 (source check)"})
     digest = sha256()
     size = 0
     deadline = monotonic() + 30
@@ -244,9 +255,9 @@ def check_original(document: KnowledgeDocument) -> SourceProbe:
             first = response.read(8192)
             expected = "application/pdf" if document.file_format == "pdf" else "text/html"
             if response.status != 200 or response.headers.get_content_type() != expected or not first:
-                return SourceProbe("unavailable", "官方站点未返回可识别的原文。")
+                return SourceProbe("unavailable", "来源站点未返回可识别的原文。")
             if document.file_format == "pdf" and not first.startswith(b"%PDF-"):
-                return SourceProbe("unavailable", "官方站点未返回有效的 PDF 文件。")
+                return SourceProbe("unavailable", "来源站点未返回有效的 PDF 文件。")
             chunk = first
             while chunk:
                 size += len(chunk)
@@ -256,12 +267,12 @@ def check_original(document: KnowledgeDocument) -> SourceProbe:
                 chunk = response.read(256 * 1024)
             length = response.headers.get("Content-Length")
             if length and size != int(length):
-                return SourceProbe("unavailable", "官方站点的响应未传输完整。")
+                return SourceProbe("unavailable", "来源站点的响应未传输完整。")
     except HTTPError as error:
         with error:
-            return SourceProbe("unavailable", f"官方站点返回 HTTP {error.code}，请稍后重试或用浏览器查看。")
+            return SourceProbe("unavailable", f"来源站点返回 HTTP {error.code}，请稍后重试或用浏览器查看。")
     except (OSError, ProtocolError, ValueError):
-        return SourceProbe("unavailable", "暂时无法访问官方站点，请稍后重试或用浏览器查看。")
+        return SourceProbe("unavailable", "暂时无法访问来源站点，请稍后重试或用浏览器查看。")
     observed = digest.hexdigest()
     if observed == document.sha256:
         return SourceProbe("unchanged", "原文与入库时的指纹一致。", observed)
