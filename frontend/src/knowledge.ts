@@ -8,6 +8,7 @@ export type SourceProfile = {
   review_note: string; region_note: string; stage: keyof typeof stages; grade: string; school_system: string; volume: string;
   unit: string; topic: string; keywords: string; author: string; reported_date: string; implementation: string;
   identifier: string; method: string; applicability: string; use_note: string; excerpt_permission: boolean; replaces: string | null;
+  license_name?: string; license_url?: string;
 }
 
 export type KnowledgeDocument = {

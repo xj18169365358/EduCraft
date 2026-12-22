@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, errorMessage, formatDate } from './api'
 import KnowledgeCitation from './KnowledgeCitation.vue'
 import { attachDraftGuard } from './draftGuard'
@@ -8,7 +8,7 @@ import type { MaterialsResponse, PrivateMaterial } from './materials'
 import PlanEvidencePicker from './PlanEvidencePicker.vue'
 import { teachingStatus } from './teaching'
 import { activityFields, comparePlan, pathLabels, planSections, planSubjects, schoolSystems, type PathPreview, type PlanData, type PlanKey,
-  type PlanSuggestion, type PlanVersion, type PlanView, type Section } from './planning'
+  type DraftPath, type PathSuggestions, type PlanSuggestion, type PlanVersion, type PlanView, type Section } from './planning'
 
 const props = defineProps<{ planKey: PlanKey }>()
 const url = `/planning/${props.planKey}`
@@ -27,6 +27,9 @@ const materialId = ref<string | null>(null)
 const showSavedMaterials = ref(false)
 const savedMaterials = ref<PrivateMaterial[]>([])
 const previewPath = ref<PathPreview>()
+const generatedPaths = ref<PathSuggestions>()
+const pathHeading = ref<HTMLElement>()
+const generatingPaths = ref(false)
 const chosenPath = ref('')
 const target = ref<Section>('goals')
 const suggestion = ref<(PlanSuggestion & { section: Section })>()
@@ -154,7 +157,20 @@ function applyPath() {
   if (!draft.value || !previewPath.value) return
   draft.value.activities = clone(previewPath.value.activities)
   draft.value.pathway = previewPath.value.id
+  draft.value.activity_origin = ''
+  draft.value.generated_path_note = ''
   previewPath.value = undefined
+}
+
+function applyGeneratedPath(path: DraftPath) {
+  if (!draft.value) return
+  draft.value.activities = clone(path.activities)
+  draft.value.pathway = ''
+  draft.value.activity_origin = 'ai'
+  const scheduleNote = path.schedule_adjusted ? '\n系统按已保存的课时换算了各环节用时，需教师核对。' : ''
+  draft.value.generated_path_note = `${path.title}\n${path.reason}${scheduleNote}`
+  generatedPaths.value = undefined
+  note.value = '已采用待审路径。请核对课时、目标、评价对应及原文关联。'
 }
 
 function upload(event: Event) {
@@ -200,17 +216,24 @@ function useMaterial() {
   showSavedMaterials.value = false
 }
 
-function suggest(mode: 'offline' | 'model' | 'collaborate') {
+function suggest(mode: 'offline' | 'model' | 'collaborate', output: 'paragraph' | 'paths' = 'paragraph') {
   const section = target.value
   return withWork(async () => {
+    generatingPaths.value = output === 'paths'
     try {
-      suggestion.value = { ...await api<PlanSuggestion>(`${url}/suggestions`, {
+      const options = {
         method: 'POST', body: JSON.stringify({
-          section, mode, api_key: key.value, reviewer_key: reviewKey.value, allow_cloud: cloud.value,
+          section, mode, output, api_key: key.value, reviewer_key: reviewKey.value, allow_cloud: cloud.value,
           include_local_context: !cloudCall.value && localContext.value,
         }),
-      }), section }
+      }
+      if (output === 'paths') {
+        generatedPaths.value = await api<PathSuggestions>(`${url}/suggestions`, options)
+        await nextTick()
+        pathHeading.value?.focus()
+      } else suggestion.value = { ...await api<PlanSuggestion>(`${url}/suggestions`, options), section }
     } finally {
+      generatingPaths.value = false
       key.value = ''
       reviewKey.value = ''
     }
@@ -395,7 +418,7 @@ onUnmounted(() => {
           <template v-else>
             <p>{{ saved.custom ? '默认使用学科、年级及关联的已核验公开摘录。' : '默认使用示例课题及已核验的公开课标摘录。' }}</p>
             <label v-if="second !== 'disabled'" class="plan-cloud"><input v-model="collaborate" type="checkbox" @change="cloud = false; localContext = false"> 交由第二模型复核</label>
-            <label v-if="!cloudCall" class="plan-cloud"><input v-model="localContext" type="checkbox"> 在本机模型中加入已保存的教材节选和匿名整体学情</label>
+            <label v-if="!cloudCall" class="plan-cloud"><input v-model="localContext" type="checkbox"> 在本机模型中加入已保存的教材节选、匿名整体学情和备课目标</label>
             <template v-if="provider !== 'ollama'">
               <label class="field">起草服务的 API 密钥<input v-model="key" type="password" maxlength="512" autocomplete="off"
                 :placeholder="vault.includes(provider) ? '留空使用本机已保存的密钥' : '仅用于本次请求'"></label>
@@ -406,6 +429,8 @@ onUnmounted(() => {
             </label>
             <label v-if="cloudCall" class="plan-cloud"><input v-model="cloud" type="checkbox"> 同意向所选云模型发送公开内容{{ collaborate ? '和待复核的生成草稿' : '' }}</label>
             <button class="button secondary" type="button" :disabled="working || !submitModel" @click="suggest(collaborate ? 'collaborate' : 'model')">生成待审草稿</button>
+            <button class="button secondary" type="button" :disabled="working || !submitModel || dirty" @click="suggest(collaborate ? 'collaborate' : 'model', 'paths')">{{ generatingPaths ? '正在生成待审路径…' : '生成两条待审路径' }}</button>
+            <p v-if="dirty" class="muted">生成路径基于已保存的教案。请先保存当前修改。</p>
           </template>
         </div>
         <div v-if="suggestion" class="plan-preview">
@@ -420,6 +445,26 @@ onUnmounted(() => {
 
       <section class="panel chain-card">
         <h2>教学过程</h2>
+        <div v-if="generatedPaths" class="plan-preview">
+          <h3 ref="pathHeading" tabindex="-1">{{ generatedPaths.label }}</h3>
+          <p>先比较在本班的实施条件。采用路径会替换当前教学过程，历史版本仍可查看。</p>
+          <article v-for="path in generatedPaths.paths" :key="path.title" class="plan-step">
+            <h4>{{ path.title }}</h4><p>{{ path.reason }}</p>
+            <p v-if="path.schedule_adjusted" class="muted">环节用时已换算到当前课时，请核对。</p>
+            <ol><li v-for="(step, index) in path.activities" :key="index">
+              <strong>{{ step.name }}（{{ step.minutes }} 分钟）</strong>
+              <p>{{ step.teacher }} {{ step.learner }}</p>
+              <p class="muted">{{ step.outcome }} {{ step.risk }}</p>
+            </li></ol>
+            <button class="button secondary" type="button" @click="applyGeneratedPath(path)">采用这条待审路径</button>
+          </article>
+          <template v-if="generatedPaths.review"><h4>第二模型复核意见</h4><p class="optional">试教前参考，课堂表现由教师记录。</p><p>{{ generatedPaths.review }}</p></template>
+          <p v-if="generatedPaths.review_error" class="message error" role="status">{{ generatedPaths.review_error }}</p>
+          <button class="text-button" type="button" @click="generatedPaths = undefined">关闭路径预览</button>
+        </div>
+        <label v-if="draft.activity_origin === 'ai'" class="field">AI 路径的设计理由（需教师复核）
+          <textarea v-model="draft.generated_path_note" rows="3" maxlength="1600"></textarea>
+        </label>
         <div v-if="Object.keys(saved.paths).length" class="plan-tools">
           <label class="field">比较教学路径<select v-model="chosenPath"><option v-for="(description, id) in saved.paths" :key="id" :value="id">{{ pathLabels[id] }}</option></select></label>
           <button class="button secondary" type="button" :disabled="working || !chosenPath" @click="preview">预览路径</button>
@@ -479,7 +524,7 @@ onUnmounted(() => {
       <header class="excerpt-heading"><h2>教学原文依据</h2><button v-if="!saved.custom" type="button" class="button secondary" :disabled="saving || dirty" @click="refreshEvidence = true; save()">更新依据并保存</button></header>
       <p v-for="gap in saved.evidence.gaps" :key="gap" class="citation-warning">{{ gap }}</p>
       <details v-for="(ref, index) in saved.evidence.references" :key="index" class="chain-citation panel plan-reference">
-        <summary>{{ ref.use }} · {{ ref.passage.pdf_page ? `PDF 第 ${ref.passage.pdf_page} 页` : '条款' }} <span class="status" :class="{pending:ref.status !== 'verified'}">{{ teachingStatus[ref.status] }}</span></summary>
+        <summary>{{ ref.use }} · {{ ref.passage.pdf_page ? `PDF 第 ${ref.passage.pdf_page} 页` : '条款' }} <span class="status" :class="{pending:ref.status !== 'verified'}">{{ ref.status === 'verified' && ref.document.kind !== 'curriculum' ? '原文关联已核对' : teachingStatus[ref.status] }}</span></summary>
         <KnowledgeCitation :passage="ref.passage" :document="ref.document" :source-changed="ref.status === 'changed'">
           <p>{{ ref.reason }}</p>
           <p v-if="ref.policy_classification" class="muted">政策效力 · {{ policyStatuses[ref.policy_classification] }}</p>

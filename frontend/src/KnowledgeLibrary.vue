@@ -67,15 +67,22 @@ async function load() {
   }
 }
 
-async function importOfficial(pack: 'first' | 'expanded' = 'first') {
+const packs = {
+  first: { url: '/knowledge/import-official', title: '首批官方资料' },
+  expanded: { url: '/knowledge/import-official?pack=expanded', title: '地理扩展课标' },
+  research: { url: '/knowledge/import-research', title: '课堂反馈研究摘录' },
+} as const
+
+async function importPack(key: keyof typeof packs = 'first') {
   importing.value = true
   importError.value = ''
   notice.value = ''
   try {
-    const summary = await api<ImportResult>(`/knowledge/import-official?pack=${pack}`, { method: 'POST' })
+    const pack = packs[key]
+    const summary = await api<ImportResult>(pack.url, { method: 'POST' })
     notice.value = summary.documents_added || summary.passages_added
       ? `已导入 ${summary.documents_added} 份资料、${summary.passages_added} 条已核验摘录。`
-      : pack === 'expanded' ? '地理扩展课标已在库中。' : '首批官方资料已在库中。'
+      : `${pack.title}已在库中。`
     await load()
   } catch (cause) {
     importError.value = errorMessage(cause)
@@ -117,12 +124,12 @@ onUnmounted(() => {
   <header class="page-heading">
     <div>
       <h1 tabindex="-1">知识检索</h1>
-      <p>查找课程标准和教育政策，直接打开对应原文。</p>
+      <p>查找课标、政策和已核验的学术摘录，直接打开对应原文。</p>
     </div>
     <div class="chain-header-actions">
       <a class="button secondary" href="#/knowledge/feeds">官方来源更新</a>
       <a class="button secondary" href="#/knowledge/catalog">书目与案例</a>
-      <button v-if="canReview" class="button" :class="hasLibrary ? 'secondary' : 'primary'" type="button" :disabled="importing || loading" @click="importOfficial()">
+      <button v-if="canReview" class="button" :class="hasLibrary ? 'secondary' : 'primary'" type="button" :disabled="importing || loading" @click="importPack()">
         {{ importing ? '正在导入…' : '导入官方资料' }}
       </button>
     </div>
@@ -138,12 +145,13 @@ onUnmounted(() => {
   </section>
 
   <template v-else-if="overview">
-    <p v-if="overview.review_documents?.length" class="message citation-warning" role="status">{{ overview.review_documents.length }} 份官方原文检测到变化。<a href="#/knowledge/documents">查看待复核资料</a></p>
+    <p v-if="overview.review_documents?.length" class="message citation-warning" role="status">{{ overview.review_documents.length }} 份原文检测到变化。<a href="#/knowledge/documents">查看待复核资料</a></p>
     <div class="knowledge-tabs">
       <nav aria-label="知识库视图">
         <a href="#/knowledge" :aria-current="!showDocuments ? 'page' : undefined">搜索摘录</a>
         <a href="#/knowledge/documents" :aria-current="showDocuments ? 'page' : undefined">已入库资料</a>
-        <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importOfficial('expanded')">导入地理扩展课标</button>
+        <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importPack('expanded')">导入地理扩展课标</button>
+        <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importPack('research')">导入课堂反馈研究</button>
       </nav>
       <p>{{ overview.counts.documents }} 份资料 · {{ overview.counts.verified }} 条已核验<span v-if="overview.counts.pending"> · {{ overview.counts.pending }} 条待核验</span></p>
     </div>
