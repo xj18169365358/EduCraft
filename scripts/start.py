@@ -1,0 +1,136 @@
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from urllib.error import URLError
+from urllib.request import ProxyHandler, build_opener
+import venv
+import webbrowser
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / "frontend"
+STATE = ROOT / ".runtime"
+VENV = ROOT / ".venv"
+
+
+def fingerprint(files):
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        digest.update(str(path.relative_to(ROOT)).encode())
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def current(marker, value):
+    return marker.is_file() and marker.read_text(encoding="utf-8") == value
+
+
+def prepare_python():
+    relative = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    python = VENV / relative
+    if not python.is_file():
+        print("正在创建 EduCraft 的 Python 环境…", flush=True)
+        venv.EnvBuilder(with_pip=True).create(VENV)
+    marker = VENV / "educraft-requirements"
+    lock = ROOT / "requirements.txt"
+    digest = fingerprint([lock])
+    if not current(marker, digest):
+        print("正在安装后端依赖…", flush=True)
+        subprocess.run([python, "-m", "pip", "--disable-pip-version-check", "install", "-r", lock], check=True)
+        marker.write_text(digest, encoding="utf-8")
+    return python
+
+
+def prepare_frontend():
+    package = FRONTEND / "package.json"
+    lock = FRONTEND / "package-lock.json"
+    sources = [path for path in (FRONTEND / "src").rglob("*") if path.is_file()]
+    build_hash = fingerprint([*sources, package, lock, FRONTEND / "index.html",
+                              FRONTEND / "vite.config.ts", FRONTEND / "tsconfig.json"])
+    build_marker = STATE / "frontend-build"
+    bundled_marker = FRONTEND / "dist" / ".educraft-build"
+    if (FRONTEND / "dist" / "index.html").is_file() and (current(build_marker, build_hash) or current(bundled_marker, build_hash)):
+        return
+
+    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if not npm:
+        raise RuntimeError("首次构建界面需要 Node.js 24 LTS（含 npm）。安装后请重新打开启动文件。")
+    dependency_hash = fingerprint([package, lock])
+    npm_marker = FRONTEND / "node_modules" / "educraft-dependencies"
+    if not current(npm_marker, dependency_hash):
+        print("正在安装界面依赖…", flush=True)
+        subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=FRONTEND, check=True)
+        npm_marker.write_text(dependency_hash, encoding="utf-8")
+    print("正在构建工作台界面…", flush=True)
+    subprocess.run([npm, "run", "build"], cwd=FRONTEND, check=True)
+    build_marker.write_text(build_hash, encoding="utf-8")
+
+
+def run_server(python, port, data_dir, open_browser):
+    address = f"http://127.0.0.1:{port}"
+    command = [python, "-m", "educraft.server", "--port", str(port)]
+    if data_dir:
+        command += ["--data-dir", str(data_dir.resolve())]
+    child = subprocess.Popen(command, cwd=ROOT)
+    try:
+        opener = build_opener(ProxyHandler({}))
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline and child.poll() is None:
+            try:
+                with opener.open(f"{address}/api/health", timeout=1) as response:
+                    if json.load(response) == {"service": "educraft", "status": "ready"}:
+                        print(f"EduCraft 已启动。浏览器地址 {address}，按 Ctrl+C 停止。", flush=True)
+                        if open_browser:
+                            webbrowser.open(address)
+                        return child.wait()
+            except (URLError, OSError, ValueError):
+                time.sleep(0.15)
+        raise RuntimeError("工作台未能启动。请查看窗口里的错误信息。")
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        if child.poll() is None:
+            # Ctrl+C also reaches the worker in the console. Allow its shutdown hooks to finish.
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                child.terminate()
+                child.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Start EduCraft on this computer")
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--data-dir", type=Path)
+    args = parser.parse_args()
+    if sys.version_info[:2] != (3, 13):
+        raise RuntimeError("请安装 Python 3.13，再运行 Start-EduCraft.cmd。")
+    if not 1024 <= args.port <= 65535:
+        raise RuntimeError("端口号必须处于 1024 到 65535 之间。")
+    with socket.socket() as probe:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            probe.bind(("127.0.0.1", args.port))
+        except OSError:
+            raise RuntimeError(f"端口 {args.port} 已被占用。若工作台已打开，可直接使用浏览器。") from None
+    STATE.mkdir(exist_ok=True)
+    python = prepare_python()
+    prepare_frontend()
+    return run_server(python, args.port, args.data_dir, not args.no_browser)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+        print(f"无法启动 EduCraft。{error}", file=sys.stderr)
+        raise SystemExit(1) from None
