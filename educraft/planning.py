@@ -1,0 +1,450 @@
+from functools import lru_cache
+import json
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+from sqlalchemy import select, update
+from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.orm import Session
+
+from .knowledge import (
+    ARCHIVED_POLICY, document_info, latest_checks, latest_policy_reviews, latest_trust_reviews,
+    now, passage_info, pending_publication,
+)
+from .knowledge_models import KnowledgeDocument, KnowledgePassage
+from .planning_models import LessonPlan, LessonPlanVersion
+from .teaching import ChainError, create_example, revision, view_chain
+
+
+STARTERS = Path(__file__).parent / "data" / "lesson_starters.json"
+PlanKey = Literal["summer-quatrain", "linear-equation", "directions", "paper-bridge"]
+PlanId = Annotated[str, StringConstraints(pattern=r"^(summer-quatrain|linear-equation|directions|paper-bridge|lesson-[0-9a-f]{32})$")]
+Subject = Literal["chinese", "math", "english", "science", "other"]
+SUBJECT_LABELS = {"chinese": "语文", "math": "数学", "english": "英语", "science": "科学", "other": "其他学科"}
+GRADES = {"primary": ("一年级", "二年级", "三年级", "四年级", "五年级", "六年级"),
+          "middle": ("七年级", "八年级", "九年级")}
+EVIDENCE_USES = {
+    "goals": "教学目标", "focus": "教材与重难点", "research": "教育理论", "strategy": "教学策略",
+    "activities": "教学活动", "assessment": "课堂评价",
+}
+Section = Literal["textbook_analysis", "learning_assumptions", "goals", "focus", "questions", "assessment", "resources"]
+SECTION_LABELS = {
+    "textbook_analysis": "教材与教学内容解读", "learning_assumptions": "学情假设和课前核对",
+    "goals": "教学目标", "focus": "教学重点与难点", "questions": "课堂问题链",
+    "assessment": "课堂评价", "resources": "教学资源与实施条件",
+}
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1600)]
+
+
+class Activity(BaseModel):
+    name: ShortText = ""
+    minutes: Annotated[int, Field(ge=1, le=180)] = 5
+    teacher: LongText = ""
+    learner: LongText = ""
+    outcome: LongText = ""
+    risk: LongText = ""
+
+
+class EvidenceChoice(BaseModel):
+    passage_id: Annotated[int, Field(gt=0)]
+    use: Literal["goals", "focus", "research", "strategy", "activities", "assessment"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
+
+
+class GoalAlignment(BaseModel):
+    goal: ShortText = ""
+    activity: ShortText = ""
+    task: LongText = ""
+    criterion: LongText = ""
+
+
+class PlanData(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    grade: ShortText
+    subject: Subject | None = None
+    school_system: Literal["", "six-three", "five-four", "other"] = ""
+    region: Literal["national", "beijing", "other"] = "national"
+    region_name: ShortText = ""
+    lesson_type: ShortText = ""
+    duration: Annotated[int, Field(ge=1, le=180)] = 40
+    textbook: ShortText = ""
+    volume: ShortText = ""
+    unit: ShortText = ""
+    textbook_ref: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,70}$")] | None = None
+    audience: ShortText = ""
+    material_excerpt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = ""
+    prior_knowledge: LongText = ""
+    learning_experience: LongText = ""
+    observed_difficulties: LongText = ""
+    learning_assumptions: LongText = ""
+    textbook_analysis: LongText = ""
+    goals: LongText = ""
+    focus: LongText = ""
+    questions: LongText = ""
+    resources: LongText = ""
+    assessment: LongText = ""
+    teacher_check: ShortText = ""
+    pathway: ShortText = ""
+    suggestion_origins: dict[Section, Literal["offline", "ai"]] = Field(default_factory=dict)
+    activities: Annotated[list[Activity], Field(max_length=12)]
+    citations: Annotated[list[EvidenceChoice], Field(max_length=16)] = Field(default_factory=list)
+    alignments: Annotated[list[GoalAlignment], Field(max_length=12)] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_citations(self):
+        pairs = {(item.passage_id, item.use) for item in self.citations}
+        if len(pairs) != len(self.citations):
+            raise ValueError("同一段原文在同一环节只能关联一次。")
+        if self.region == "other" and not self.region_name:
+            raise ValueError("请选择或填写适用地区。")
+        return self
+
+
+class NewPlan(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    subject: Subject
+    grade: ShortText
+
+
+class UpdatePlan(BaseModel):
+    base_version: Annotated[int, Field(ge=1)]
+    data: PlanData
+    refresh_evidence: bool = False
+
+
+@lru_cache(maxsize=1)
+def starter_catalog() -> dict:
+    return json.loads(STARTERS.read_text(encoding="utf-8"))
+
+
+def plans_for(db: Session, owner: int) -> list[dict]:
+    plans = {item.template_key: item for item in db.scalars(
+        select(LessonPlan).where(LessonPlan.account_id == owner).order_by(LessonPlan.id.desc()))}
+    result = []
+    for key, starter in starter_catalog().items():
+        plan = plans.pop(key, None)
+        saved = plan_version(db, plan) if plan else None
+        result.append({"key": key, "title": saved.data["title"] if saved else starter["title"],
+                       "scope": starter["scope"], "subject": starter["subject"],
+                       "current_version": saved.number if saved else None, "custom": False})
+    for key, plan in plans.items():
+        saved = plan_version(db, plan)
+        result.append({"key": key, "title": saved.data["title"], "scope": saved.data["grade"],
+                       "subject": SUBJECT_LABELS[saved.data["subject"]], "current_version": saved.number, "custom": True})
+    return result
+
+
+def find_plan(db: Session, owner: int, key: str) -> LessonPlan | None:
+    return db.scalar(select(LessonPlan).where(LessonPlan.account_id == owner, LessonPlan.template_key == key))
+
+
+def plan_version(db: Session, plan: LessonPlan, version: int | None = None) -> LessonPlanVersion:
+    item = db.get(LessonPlanVersion, (plan.id, version if version is not None else plan.current_version))
+    if not item:
+        raise ChainError("找不到这个教案版本。", 404)
+    return item
+
+
+def chosen_path(key: str, path: str) -> dict:
+    starter = starter_catalog()[key]
+    if path not in starter["paths"]:
+        raise ChainError("没有找到这个教学路径。", 404)
+    return {"id": path, "description": starter["paths"][path], "activities": starter["activities"][path]}
+
+
+def sample_evidence(db: Session, lesson: str) -> dict:
+    starter = starter_catalog()[lesson]
+    keys = starter["references"]
+    rows = db.execute(select(KnowledgePassage, KnowledgeDocument).join(KnowledgeDocument).where(
+        KnowledgePassage.entry_key.in_(keys), KnowledgePassage.review_status == "verified",
+    )).all()
+    if len(rows) != len(keys):
+        raise ChainError("请先到知识检索导入或更新首批官方资料，载入示例适用的已核验课标摘录。")
+    index = {passage.entry_key: (passage, document) for passage, document in rows}
+    references = [{
+        "use": use, "reason": reason, "document": document_info(index[key][1]),
+        "passage": passage_info(*index[key]), "sha256": index[key][1].sha256,
+        "alignment": "verified", "public_quote": True,
+    } for key, (use, reason) in keys.items()]
+    return {"chain_version": None, "references": references, "gaps": starter.get("gaps", [])}
+
+
+def snapshot_evidence(db: Session, owner: int, key: str) -> dict:
+    if key != "summer-quatrain":
+        return sample_evidence(db, key)
+    case = create_example(db, owner)
+    chain = view_chain(db, case, revision(db, case))
+    references = []
+    gaps = []
+    for item in chain["nodes"].values():
+        if not item["links"]:
+            gaps.append(f"{item['label']}在所选依据链中缺少关联。")
+        for link in item["links"]:
+            references.append({"use": item["label"], "reason": link["reason"], "document": link["document"],
+                               "passage": link["passage"], "sha256": link["document_sha256"],
+                               "alignment": link["status"], "public_quote": link["entry_key"].startswith("official:")})
+    return {"chain_version": chain["version"], "references": references, "gaps": gaps}
+
+
+def grade_stage(grade: str, school_system: str = "") -> str:
+    if grade == "六年级" and school_system == "five-four":
+        return "middle"
+    for stage, grades in GRADES.items():
+        if grade in grades:
+            return stage
+    raise ChainError("请选择小学一年级至初中九年级。", 422)
+
+
+def custom_evidence(db: Session, data: PlanData, earlier: LessonPlanVersion | None = None) -> dict:
+    stage = grade_stage(data.grade, data.school_system)
+    if data.subject is None or data.pathway:
+        raise ChainError("请选择学科。自建教案的课堂流程由教师编辑。", 422)
+    ids = {item.passage_id for item in data.citations}
+    rows = db.execute(select(KnowledgePassage, KnowledgeDocument).join(KnowledgeDocument).where(
+        KnowledgePassage.id.in_(ids),
+    )).all() if ids else []
+    passages = {passage.id: (passage, document) for passage, document in rows}
+    checked = latest_checks(db, {doc.id for _, doc in rows}, successful_only=True)
+    unpublished = pending_publication(db, {doc.id for _, doc in rows})
+    trusts = latest_trust_reviews(db, {doc.id for _, doc in rows})
+    policies = latest_policy_reviews(db, {doc.id for _, doc in rows if doc.kind == "policy"})
+    previous = {(item["passage"]["id"], item["use"]): item for item in earlier.evidence["references"]} if earlier else {}
+    references = []
+    for item in data.citations:
+        use = EVIDENCE_USES[item.use]
+        old_reference = previous.get((item.passage_id, use))
+        pair = passages.get(item.passage_id)
+        if old_reference:
+            doc_info = old_reference["document"]
+            passage_stage = old_reference["passage"]["stage"]
+        elif pair:
+            doc_info = document_info(pair[1])
+            passage_stage = pair[0].stage
+        else:
+            raise ChainError("所选摘录不存在。请从知识库重新选择。", 422)
+        if doc_info["subject"] not in ("general", data.subject) or passage_stage not in ("all", stage):
+            raise ChainError("所选摘录与教案的学科或学段不符。请移除该关联，或调整教案的年级和学科。", 422)
+        if doc_info["kind"] == "policy" and doc_info["region"] not in ("national", data.region):
+            raise ChainError("地方政策的适用地区与教案不符。请调整地区或移除此依据。", 422)
+        if doc_info["kind"] == "policy" and doc_info["region"] == "other" and (doc_info.get("source_profile") or {}).get("region_note") != data.region_name:
+            raise ChainError("请核对地方政策与教案填写的具体省、市或区县。", 422)
+        if item.use == "research" and doc_info["kind"] != "research":
+            raise ChainError("教育理论关联需要已核验的研究摘录。", 422)
+        choice = {"use": use, "reason": item.reason}
+        if old_reference:
+            references.append({**old_reference, **choice})
+            continue
+        passage, document = pair
+        if (passage.review_status != "verified" or document.id in unpublished
+                or (document.id in checked and checked[document.id].status == "changed")):
+            raise ChainError("新增关联需要已核验且未检测到来源变化的摘录。", 422)
+        if document.id in policies and policies[document.id].classification in ARCHIVED_POLICY:
+            raise ChainError("此政策版本已修订、废止或失效。请核对并选择适用的新版本。", 422)
+        if document.id in trusts and trusts[document.id].classification != "accepted":
+            raise ChainError("此来源的可信度需要复核，暂时无法新增关联。", 422)
+        references.append({
+            **choice, "document": document_info(document), "passage": passage_info(passage, document),
+            "sha256": document.sha256, "alignment": "verified",
+            "public_quote": passage.entry_key.startswith("official:"),
+        })
+    linked = {item.use for item in data.citations}
+    gaps = [f"{EVIDENCE_USES[use]}缺少直接来源，当前设计待教师复核。"
+            for use in ("goals", "activities", "assessment") if use not in linked]
+    book = textbook_snapshot(db, data, earlier)
+    if not ((data.textbook or book) and data.material_excerpt):
+        gaps.append("缺少教材版本或有权使用的节选，教材层依据待补。")
+    if not any((data.prior_knowledge, data.learning_experience, data.observed_difficulties)):
+        gaps.append("缺少教师记录的实际学情，学情假设需在课前核对。")
+    return {"chain_version": None, "references": references, "gaps": gaps, **({"textbook": book} if book else {})}
+
+
+def textbook_snapshot(db: Session, data: PlanData, earlier: LessonPlanVersion | None) -> dict | None:
+    if not data.textbook_ref:
+        return None
+    prior = earlier.evidence.get("textbook") if earlier else None
+    if prior and prior["id"] == data.textbook_ref:
+        record = prior
+    else:
+        document = db.get(KnowledgeDocument, data.textbook_ref)
+        if not document or document.kind != "textbook":
+            raise ChainError("找不到可关联的教材目录。", 422)
+        record = document_info(document)
+    profile = record["source_profile"] or {}
+    if (profile.get("metadata_status") != "verified" or record["subject"] != data.subject
+            or profile.get("grade") != data.grade):
+        raise ChainError("请选择已核对并与教案学科、年级一致的教材。", 422)
+    return record
+
+
+def create_custom_plan(db: Session, owner: int, request: NewPlan) -> LessonPlan:
+    data = PlanData(**request.model_dump(), activities=[])
+    evidence = custom_evidence(db, data)
+    plan = LessonPlan(account_id=owner, template_key=f"lesson-{uuid4().hex}", current_version=1)
+    db.add(plan)
+    db.flush()
+    db.add(LessonPlanVersion(plan_id=plan.id, number=1, saved_at=now(), data=data.model_dump(), evidence=evidence))
+    db.commit()
+    return plan
+
+
+def create_plan(db: Session, owner: int, key: str) -> LessonPlan:
+    existing = find_plan(db, owner, key)
+    if existing:
+        return existing
+    starter = starter_catalog()[key]
+    evidence = snapshot_evidence(db, owner, key)
+    initial_path = next(iter(starter["paths"]))
+    data = PlanData(title=starter["title"], pathway=initial_path, activities=starter["activities"][initial_path], **starter["common"])
+    statement = insert(LessonPlan).values(account_id=owner, template_key=key, current_version=1)
+    inserted = db.execute(statement.on_conflict_do_nothing(index_elements=[LessonPlan.account_id, LessonPlan.template_key])).rowcount
+    plan = find_plan(db, owner, key)
+    if inserted:
+        db.add(LessonPlanVersion(plan_id=plan.id, number=1, saved_at=now(), data=data.model_dump(), evidence=evidence))
+    db.commit()
+    return plan
+
+
+def save_plan(db: Session, plan: LessonPlan, request: UpdatePlan) -> LessonPlanVersion:
+    earlier = plan_version(db, plan)
+    conflict = "教案已有更新的保存版本。请先核对最新版本，再合并你的修改。"
+    if request.base_version != earlier.number:
+        raise ChainError(conflict)
+    starter = starter_catalog().get(plan.template_key)
+    if starter:
+        if (request.data.grade not in starter["grades"]
+                or (request.data.pathway and request.data.pathway not in starter["paths"])
+                or request.data.citations or request.data.textbook_ref or request.data.subject is not None):
+            raise ChainError("请选择本示例支持的年级和教学路径。自建教案支持选择其他学科和依据。", 422)
+        evidence = snapshot_evidence(db, plan.account_id, plan.template_key) if request.refresh_evidence else earlier.evidence
+    else:
+        evidence = custom_evidence(db, request.data, earlier)
+    data = request.data.model_dump()
+    if data == PlanData.model_validate(earlier.data).model_dump() and evidence == earlier.evidence:
+        return earlier
+    number = earlier.number + 1
+    changed = db.execute(update(LessonPlan).where(
+        LessonPlan.id == plan.id, LessonPlan.current_version == earlier.number,
+    ).values(current_version=number)).rowcount
+    if not changed:
+        raise ChainError(conflict)
+    saved = LessonPlanVersion(plan_id=plan.id, number=number, saved_at=now(), data=data, evidence=evidence)
+    db.add(saved)
+    db.commit()
+    return saved
+
+
+def live_evidence(db: Session, saved: LessonPlanVersion) -> dict:
+    references = saved.evidence["references"]
+    ids = {ref["passage"]["id"] for ref in references}
+    rows = db.execute(select(KnowledgePassage, KnowledgeDocument).join(KnowledgeDocument).where(KnowledgePassage.id.in_(ids))).all()
+    index = {passage.id: (passage, doc) for passage, doc in rows}
+    changes = latest_checks(db, {doc.id for _, doc in rows}, successful_only=True)
+    latest = latest_checks(db, {doc.id for _, doc in rows})
+    policies = latest_policy_reviews(db, {doc.id for _, doc in rows if doc.kind == "policy"})
+    unpublished = pending_publication(db, {doc.id for _, doc in rows})
+    trusts = latest_trust_reviews(db, {doc.id for _, doc in rows})
+    displayed = []
+    for ref in references:
+        pair = index.get(ref["passage"]["id"])
+        status = ref["alignment"]
+        if (not pair or pair[0].review_status != "verified" or pair[0].body != ref["passage"]["body"]
+                or pair[1].id != ref["document"]["id"] or pair[1].sha256 != ref["sha256"]):
+            status = "unavailable"
+        elif pair[1].id in changes and changes[pair[1].id].status == "changed":
+            status = "changed"
+        elif pair[1].id in unpublished:
+            status = "needs_review"
+        checked = latest.get(ref["document"]["id"])
+        doc_id = ref["document"]["id"]
+        validity = policies[doc_id].classification if doc_id in policies else "pending" if ref["document"]["kind"] == "policy" else None
+        if status == "verified" and validity and validity != "current":
+            status = "needs_review"
+        trust = trusts.get(doc_id)
+        if trust and trust.classification != "accepted" and status == "verified":
+            status = "needs_review"
+        displayed.append({**ref, "status": status, "access": checked.status if checked else "unchecked",
+                          "policy_classification": validity, "trust_classification": trust.classification if trust else None,
+                          "trust_note": trust.note if trust else ""})
+    return {**saved.evidence, "references": displayed}
+
+
+def plan_view(db: Session, plan: LessonPlan, saved: LessonPlanVersion) -> dict:
+    starter = starter_catalog().get(plan.template_key)
+    evidence = live_evidence(db, saved)
+    data = PlanData.model_validate(saved.data)
+    return {"key": plan.template_key, "custom": starter is None,
+            "subject": starter["subject"] if starter else SUBJECT_LABELS[data.subject],
+            "scope": starter["scope"] if starter else ("小学" if grade_stage(data.grade, data.school_system) == "primary" else "初中"),
+            "grades": starter["grades"] if starter else [grade for group in GRADES.values() for grade in group],
+            "paths": starter["paths"] if starter else {}, "saved_at": saved.saved_at,
+            "version": saved.number, "current_version": plan.current_version, "data": data.model_dump(),
+            "evidence": {**evidence, "layers": evidence_layers(data, evidence)}, "quality": quality_findings(data.model_dump(), evidence)}
+
+
+def evidence_layers(data: PlanData, evidence: dict) -> list[dict]:
+    refs = evidence["references"]
+    indexes_by_kind = {}
+    for index, ref in enumerate(refs):
+        indexes_by_kind.setdefault(ref["document"]["kind"], []).append(index)
+    strategy = [index for index, ref in enumerate(refs) if "教学策略" in ref["use"]]
+    activities = [index for index, ref in enumerate(refs) if "教学活动" in ref["use"]]
+    assessment = [index for index, ref in enumerate(refs) if "课堂评价" in ref["use"]]
+    learning = "；".join(item for item in (data.prior_knowledge, data.learning_experience, data.observed_difficulties) if item)
+    book = evidence.get("textbook")
+    book_note = " · ".join((book["organization"], book["title"], book["edition"])) if book else data.textbook
+    layers = [
+        ("教材依据", book_note, indexes_by_kind.get("textbook", []), bool(book_note and data.material_excerpt), "核对教材版次、册次和课文原页。"),
+        ("课程标准", "", indexes_by_kind.get("curriculum", []), False, "从知识库关联适用学段及学科的课标摘录。"),
+        ("教学内容依据", data.textbook_analysis, indexes_by_kind.get("textbook", []), bool(data.material_excerpt), "通过教材节选或章节位置说明教学内容。"),
+        ("学情依据", learning, [], bool(learning), "填写来自课前任务或课堂观察的匿名学情。"),
+        ("教育理论", "", indexes_by_kind.get("research", []), False, "目前需要补充可核验的研究原文。"),
+        ("教学策略", "", strategy, False, "说明选择该策略的理由、条件和可替代路径。"),
+        ("教学活动", "", activities, False, "关联支持活动设计的原文，说明预期学生产出。"),
+        ("教学评价", "", assessment, bool(data.alignments), "写明目标、活动、评价任务和达成判据的对应。"),
+    ]
+    return [
+        {"label": label, "note": note, "references": indexes,
+         "status": "有原文关联" if any(refs[i]["status"] == "verified" for i in indexes) else "教师记录待复核" if documented else "缺少可用依据",
+         "action": action}
+        for label, note, indexes, documented, action in layers
+    ]
+
+
+def quality_findings(data: dict, evidence: dict) -> list[dict]:
+    refs = evidence["references"]
+    verified = [ref for ref in refs if ref["status"] == "verified"]
+    curriculum = [ref for ref in verified if ref["document"]["kind"] == "curriculum"]
+    activities = data["activities"]
+    length = sum(item["minutes"] for item in activities)
+    coverage = all(any(part in ref["use"] for ref in verified) for part in ("教学目标", "教学活动", "课堂评价"))
+    textbook = bool((data["textbook"] or evidence.get("textbook")) and data["material_excerpt"])
+    activity_names = {activity["name"] for activity in activities if activity["name"]}
+    alignments = data["alignments"]
+    incomplete_alignment = any(not (row["goal"] and row["activity"] in activity_names and row["task"] and row["criterion"]) for row in alignments)
+    findings = [
+        ("课标一致性", "复核" if curriculum else "缺项", f"有 {len(curriculum)} 条可用课标关联。" if curriculum else "当前缺少可用的课标关联。",
+         "课标摘录提供学习方向，具体教法需要教师核对。", "逐项对照引用的学段、原文和学习目标。"),
+        ("教材准确性", "复核" if textbook else "缺项", "教材版本和材料由教师复核。" if textbook else "教材版本或实际材料尚未齐备。",
+         "样例只分析所选内容，具体单元编排以实际教材为准。", "填入教材版本、册次、单元和有权使用的必要节选。"),
+        ("学情适切性", "复核" if data["prior_knowledge"] or data["observed_difficulties"] or data["learning_experience"] else "缺项", "已有教师提供的班级记录。" if data["prior_knowledge"] or data["observed_difficulties"] or data["learning_experience"] else "真实学情待补充。",
+         "学情假设与已有课堂观察分别记录。", "用课前小任务或近期课堂观察补充匿名的整体情况。"),
+        ("教学目标", "复核" if data["goals"] else "缺项", "检查目标是否可观察。" if data["goals"] else "需要填写教学目标。",
+         "文字格式检查无法判断学生是否能够达成目标。", "把预期知识、表现或作品写成能观察的行为。"),
+        ("教学活动", "通过" if activities and all(item["teacher"] and item["learner"] and item["outcome"] for item in activities) else "缺项",
+         "各环节的师生活动和产出已填写。" if activities and all(item["teacher"] and item["learner"] and item["outcome"] for item in activities) else "有环节缺少活动或产出。",
+         "规则检查只覆盖可见的流程结构。", "为每个环节明确教师做什么、学生做什么和留下什么。"),
+        ("评价一致性", "复核" if data["assessment"] and data["goals"] and not incomplete_alignment else "缺项",
+         "对应记录有空项，或引用了已改名的课堂环节。" if incomplete_alignment else "需把评价证据与目标逐条对照。",
+         "实际评价工具由教师根据目标与学情选择。", "把离堂卡、讲解或解题过程对应到每一项目标。"),
+        ("教学创新性", "复核", "比较教学路径是否适合本课。", "提问、合作或情境本身无法证明教学效果。", "比较两条路径的学生产出和实施条件，再决定采用哪条。"),
+        ("实际可实施性", "通过" if length == data["duration"] and data["resources"] else "缺项", f"活动合计 {length} 分钟，计划课时 {data['duration']} 分钟。",
+         "时间和资源是实施检查的基本条件。", "校对用时总和并补齐所需资源，预留反馈时间。"),
+        ("依据完整性", "复核" if coverage and not evidence["gaps"] else "缺项", "目标、活动和评价均有原文关联。" if coverage and not evidence["gaps"] else "有教学依据缺项，或部分来源需要复核。",
+         "关联保留原文和页码，课堂组织和评价判据仍需教师判断。", "检查各环节的缺项，优先恢复发生变化或待复核的原文引用。"),
+    ]
+    if data["teacher_check"]:
+        findings.append(("教师自定义检查", "复核", data["teacher_check"], "这是教师提出的检查要求。", "请结合课堂证据自行核对。"))
+    return [dict(zip(("dimension", "result", "issue", "reason", "suggestion"), row)) for row in findings]
