@@ -1,0 +1,24 @@
+{
+  "review_date": "2026-12-21",
+  "documents": [
+    {
+      "id": "geography-2022",
+      "title": "义务教育地理课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "geography",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625877186721.pdf",
+      "file_format": "pdf",
+      "page_count": 65,
+      "sha256": "5aade5cb5cfa103c48277c8ff663783df69cafb0fec2411f4aad1924d75c67b8",
+      "effect_note": "以中国政府网发布通知所附原文为准。扩展包仅收录第11页经对照的短摘录，后续修订与地方实施范围需复核。",
+      "passages": [
+        {"key": "geography-goals", "section": "三、课程目标", "stage": "middle", "pdf_page": 11, "print_page": "4", "body": "地理课程目标要围绕核心素养，体现课程性质，反映课程理念。", "keywords": "地理课程目标 核心素养"},
+        {"key": "human-environment", "section": "三、课程目标／（一）核心素养内涵／1. 人地协调观", "stage": "middle", "pdf_page": 11, "print_page": "4", "body": "指人们对人类活动与地理环境之间的关系秉持的正确价值观。", "keywords": "人地协调观 生活出行 社区"},
+        {"key": "integrated-thinking", "section": "三、课程目标／（一）核心素养内涵／2. 综合思维", "stage": "middle", "pdf_page": 11, "print_page": "4", "body": "指人们综合地认识地理环境及人地关系的思维方式和能力。", "keywords": "综合思维 地理环境 多因素 区域分析"}
+      ]
+    }
+  ]
+}
