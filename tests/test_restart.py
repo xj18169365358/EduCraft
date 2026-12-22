@@ -223,6 +223,11 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(self.request(math, "POST")[0], 409)
                 self.assertEqual(self.request("/knowledge/import-official", "POST")[0], 200)
                 self.assertEqual(self.request(chinese, "POST")[1]["evidence"]["chain_version"], 1)
+                self.assertEqual(self.request("/planning/neighborhood-map", "POST")[0], 409)
+                self.assertEqual(self.request("/knowledge/import-official?pack=expanded", "POST")[1]["passages_added"], 3)
+                self.assertEqual(self.request("/knowledge/import-official?pack=expanded", "POST")[1]["passages_added"], 0)
+                self.assertEqual(self.request("/knowledge/search?subject=geography")[1]["results"][0]["pdf_page"], 11)
+                self.assertEqual(self.request("/planning/neighborhood-map", "POST")[1]["evidence"]["references"][0]["passage"]["pdf_page"], 11)
                 for key, pages in (("directions", {11, 59}), ("paper-bridge", {12})):
                     code, sample = self.request("/planning/" + key, "POST")
                     self.assertEqual(code, 201)
@@ -515,6 +520,53 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(self.request(lesson + "?version=1", "DELETE")[0], 409)
                 self.assertEqual(self.request(lesson + "?version=2", "DELETE")[0], 204)
                 self.assertEqual(self.request(lesson + "?version=1")[0], 404)
+
+    def test_private_original_survives_restart_and_respects_owner(self):
+        from urllib.parse import urlencode
+
+        payload = "用于授权测试的课文节选。".encode()
+        with TemporaryDirectory() as data_dir:
+            with self.running(data_dir):
+                self.assertEqual(self.request("/account/setup", "POST", {
+                    "password": "temporary-files-owner-password", "display_name": "测例",
+                })[0], 201)
+                _, plan = self.request("/planning", "POST", {"title": "私有文件测例", "subject": "chinese", "grade": "四年级"})
+                lesson = f"/planning/{plan['key']}"
+                params = urlencode({"name": "演练资料.txt", "purpose": "回归测试", "rights": "true"})
+                upload_url = self.base + "/api/materials?" + params
+                with self.browser.open(Request(upload_url, payload, method="POST"), timeout=8) as response:
+                    stored = json.load(response)
+                with self.browser.open(Request(upload_url, payload, method="POST"), timeout=8) as response:
+                    self.assertEqual(json.load(response)["id"], stored["id"])
+                self.assertEqual(stored["excerpt"], payload.decode())
+                material = f"/materials/{stored['id']}"
+                self.assertEqual(self.request("/materials")[1]["items"][0]["size"], len(payload))
+                self.assertEqual(self.request("/members", "POST", {
+                    "login_name": "another", "display_name": "第二账号", "role": "teacher",
+                    "password": "temporary-files-second-password",
+                })[0], 201)
+                owner_browser = self.browser
+                self.browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+                self.assertEqual(self.request("/account/login", "POST", {
+                    "login_name": "another", "password": "temporary-files-second-password",
+                })[0], 200)
+                self.assertEqual(self.request(material)[0], 404)
+                self.assertEqual(self.request(material, "DELETE")[0], 404)
+                _, other_plan = self.request("/planning", "POST", {"title": "第二账号教案", "subject": "chinese", "grade": "四年级"})
+                other_data = {**other_plan["data"], "material_file": stored["id"]}
+                self.assertEqual(self.request(f"/planning/{other_plan['key']}", "PUT", {"base_version": 1, "data": other_data})[0], 422)
+                self.browser = owner_browser
+                linked = {**plan["data"], "material_file": stored["id"], "material_excerpt": stored["excerpt"]}
+                self.assertEqual(self.request(lesson, "PUT", {"base_version": 1, "data": linked})[1]["evidence"]["material_original"]["available"], True)
+            with self.running(data_dir):
+                with self.browser.open(self.base + "/api" + material + "/download", timeout=8) as response:
+                    self.assertEqual(response.read(), payload)
+                    self.assertTrue(response.headers["Content-Disposition"].startswith("attachment;"))
+                self.assertEqual(self.request(material, "DELETE")[0], 204)
+                self.assertEqual(self.request(material)[0], 404)
+                record = self.request(lesson)[1]
+                self.assertEqual(record["data"]["material_excerpt"], payload.decode())
+                self.assertFalse(record["evidence"]["material_original"]["available"])
 
 
 if __name__ == "__main__":
