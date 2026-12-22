@@ -1,0 +1,145 @@
+{
+  "slides": {
+    "label": "教学课件",
+    "row_label": "幻灯片",
+    "fields": [
+      {"id": "title", "label": "幻灯片标题"},
+      {"id": "body", "label": "投影内容"},
+      {"id": "notes", "label": "讲者备注", "private": true}
+    ],
+    "starter": [
+      {"title": "今天要解决的问题", "body": "出示一个任务，请学生用自己的话复述要求。", "notes": "先留出安静思考时间，再请学生说明自己需要的信息。"},
+      {"title": "分享证据与方法", "body": "展示你的做法，并指出哪条信息支持你的判断。", "notes": "提前准备两种有代表性的做法，邀请学生比较。"},
+      {"title": "离堂小任务", "body": "独立完成一个类似任务，写出你最想解释的步骤。"}
+    ],
+    "plan_fields": {"goals": "本课学习目标", "questions": "课堂问题", "assessment": "离堂与反馈"}
+  },
+  "assignment": {
+    "label": "分层作业",
+    "row_label": "作业层级",
+    "fields": [
+      {"id": "title", "label": "层级或任务名称"},
+      {"id": "body", "label": "给学生的题目和提交要求"},
+      {"id": "time", "label": "建议用时（分钟）", "max": 180},
+      {"id": "answers", "label": "参考答案与反馈", "private": true}
+    ],
+    "starter": [
+      {"title": "基础任务", "body": "用本课的一种方法完成练习，并写下关键依据。", "time": "6", "answers": "检查核心步骤；先指出证据缺失的位置，再给提示。"},
+      {"title": "提高任务", "body": "比较两种做法，指出它们的一个共同点和一个区别。", "time": "8"},
+      {"title": "可选拓展", "body": "改变题目中的一个条件，预测结果并写下检验过程。", "time": "10"}
+    ],
+    "plan_fields": {"assessment": "教案中的评价任务"}
+  },
+  "activity": {
+    "label": "课堂活动",
+    "row_label": "活动环节",
+    "fields": [
+      {"id": "title", "label": "环节名称"},
+      {"id": "body", "label": "任务及学生产出"},
+      {"id": "time", "label": "用时（分钟）", "max": 180},
+      {"id": "notes", "label": "教师组织与应变", "private": true}
+    ],
+    "starter": [
+      {"title": "个人构思", "body": "每人写下一个初步方案和一条理由。", "time": "3", "notes": "给需要支持的学生可操作的起始材料。"},
+      {"title": "同伴检验", "body": "交换方案，指出一条有效证据和一个待检验的判断。", "time": "8", "notes": "先分配记录和汇报角色，必要时改成两人配对。"}
+    ]
+  },
+  "rubric": {
+    "label": "评价量规",
+    "row_label": "评价维度",
+    "fields": [
+      {"id": "title", "label": "观察维度"},
+      {"id": "body", "label": "满分表现"},
+      {"id": "partial", "label": "部分达成的表现"},
+      {"id": "missing", "label": "需要支持的表现"},
+      {"id": "points", "label": "满分", "max": 20}
+    ],
+    "starter": [
+      {"title": "依据清楚", "body": "能够指出与判断直接相关的信息，并说明关系。", "partial": "能指出信息，关系解释有所缺漏。", "missing": "尚需提示才能找出支持判断的信息。", "points": "4"},
+      {"title": "表达完整", "body": "按顺序表达做法并完成检验。", "partial": "表达了主要做法，只有部分检验。", "missing": "尚未形成可追踪的步骤。", "points": "4"}
+    ],
+    "plan_fields": {"assessment": "教案中的评价任务"}
+  },
+  "reflection": {
+    "label": "教学反思",
+    "row_label": "观察记录",
+    "fields": [
+      {"id": "title", "label": "反思主题"},
+      {"id": "body", "label": "匿名观察或学生作品特征"},
+      {"id": "interpretation", "label": "解释与其他可能"},
+      {"id": "next_step", "label": "下次调整及检验方法"}
+    ],
+    "starter": [
+      {"title": "哪些目标已经达成", "next_step": "写下下一课仍要检查的一项表现。"},
+      {"title": "哪一项活动需要调整", "next_step": "选一个可以改变的条件，并约定如何观察变化。"}
+    ]
+  },
+  "research": {
+    "label": "教育科研计划",
+    "row_label": "研究环节",
+    "fields": [
+      {"id": "title", "label": "研究环节"},
+      {"id": "body", "label": "研究问题或具体做法"},
+      {"id": "evidence", "label": "所需资料与分析"},
+      {"id": "limits", "label": "伦理与结论局限"}
+    ],
+    "starter": [
+      {"title": "界定研究问题", "body": "选择一个可观察的课堂问题，写明涉及的课程、活动和时间。"},
+      {"title": "实施前后记录", "evidence": "约定观察指标，保存匿名汇总，记录其他可能影响结果的因素。", "limits": "按学校要求取得许可或同意。单个班级的变化仅用于说明所观察的情境。"}
+    ]
+  },
+  "questionnaire": {
+    "label": "问卷设计",
+    "row_label": "问卷题目",
+    "fields": [
+      {"id": "title", "label": "题型或主题"},
+      {"id": "body", "label": "题目"},
+      {"id": "options", "label": "选项或回答提示"},
+      {"id": "notes", "label": "供设计者参考的分析说明", "private": true}
+    ],
+    "starter": [
+      {"title": "单选", "body": "完成任务之前，任务要求对你来说有多清楚？", "options": "很不清楚 / 比较不清楚 / 一般 / 比较清楚 / 很清楚 / 不愿回答"},
+      {"title": "开放题", "body": "课堂任务里的哪一步最有帮助？可以描述原因。"}
+    ]
+  },
+  "interview": {
+    "label": "访谈提纲",
+    "row_label": "访谈主题",
+    "fields": [
+      {"id": "title", "label": "访谈主题"},
+      {"id": "body", "label": "主问题"},
+      {"id": "followup", "label": "开放式追问"},
+      {"id": "notes", "label": "访谈者记录提示", "private": true}
+    ],
+    "starter": [
+      {"title": "任务回顾", "body": "你能说说完成这项任务时是怎样开始的吗？", "followup": "可以举一个例子吗？"},
+      {"title": "处理困难", "body": "遇到困难时，你尝试了哪些做法？", "followup": "后来什么改变了你的判断？"}
+    ]
+  },
+  "experiment": {
+    "label": "科学实验设计",
+    "row_label": "实验步骤",
+    "fields": [
+      {"id": "title", "label": "步骤名称"},
+      {"id": "body", "label": "材料和操作"},
+      {"id": "measure", "label": "变量或观察记录"},
+      {"id": "safety", "label": "课堂安全与收纳"}
+    ],
+    "starter": [
+      {"title": "比较纸桥形状", "body": "将两张相同的纸分别平放和折成槽形，架在间距相同的支座上。", "measure": "保持纸张、支座间距和放置位置一致，只改变折叠形状。", "safety": "纸张预先裁好，使用稳固的低支座。"},
+      {"title": "测试能承载的数量", "body": "把大号积木逐个轻放在纸桥中间，记录每次结果，重复三次。", "measure": "记录每种形状在移位或塌下前承载的积木数量。", "safety": "桌面操作，手指离开桥下，及时收拾滚落的物件。"}
+    ]
+  },
+  "resource": {
+    "label": "教学资源夹",
+    "row_label": "资源条目",
+    "fields": [
+      {"id": "title", "label": "资源名称"},
+      {"id": "body", "label": "资源内容与用途"},
+      {"id": "url", "label": "原始网页（HTTPS）", "url": true},
+      {"id": "license", "label": "来源与使用权限"},
+      {"id": "notes", "label": "私人备课备注", "private": true}
+    ],
+    "starter": [{}]
+  }
+}

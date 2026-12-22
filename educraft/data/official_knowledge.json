@@ -1,0 +1,163 @@
+{
+  "review_date": "2026-12-14",
+  "documents": [
+    {
+      "id": "curriculum-plan-2022",
+      "title": "义务教育课程方案（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "general",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625849851424.pdf",
+      "file_format": "pdf",
+      "page_count": 23,
+      "sha256": "976efdf360bf6a28156f5b232aec48566104726ae2617c379cf4cdb4b60aef73",
+      "effect_note": "教材〔2022〕2号明确自2022年秋季学期开始执行。后续修订情况待复核。",
+      "passages": [
+        {"key": "integration", "section": "二、基本原则／4. 加强课程综合，注重关联", "stage": "all", "pdf_page": 12, "print_page": "5", "body": "加强课程内容与学生经验、社会生活的联系，强化学科内知识整合，统筹设计综合课程和跨学科主题学习。", "keywords": "跨学科学习 跨学科教学 课程综合"},
+        {"key": "authentic-context", "section": "二、基本原则／4. 加强课程综合，注重关联", "stage": "all", "pdf_page": 12, "print_page": "5", "body": "注重培养学生在真实情境中综合运用知识解决问题的能力。开展跨学科主题教学，强化课程协同育人功能。", "keywords": "真实情境 协同育人 真实问题"},
+        {"key": "practice-principle", "section": "二、基本原则／5. 变革育人方式，突出实践", "stage": "all", "pdf_page": 12, "print_page": "5", "body": "加强课程与生产劳动、社会实践的结合，充分发挥实践的独特育人功能。突出学科思想方法和探究方式的学习，加强知行合一、学思结合，倡导“做中学”“用中学”“创中学”。", "keywords": "做中学 社会实践 实践学习"},
+        {"key": "textbook-principle", "section": "四、课程标准编制与教材编写／2. 教材编写", "stage": "all", "pdf_page": 19, "print_page": "12", "body": "教材编写须落实课程标准的基本要求，基于核心素养精选素材，确保内容的思想性、科学性、适宜性与时代性。", "keywords": "教材编写 教材素材"},
+        {"key": "school-plan", "section": "五、课程实施／1. 科学规划课程实施", "stage": "all", "pdf_page": 20, "print_page": "13", "body": "学校依据省级义务教育课程实施办法，立足本校办学理念，分析资源条件，制订学校课程实施方案，注重整体规划，有效实施国家课程，规范开设地方课程，合理开发校本课程。", "keywords": "学校课程 校本课程 实施方案"}
+      ]
+    },
+    {
+      "id": "chinese-2022",
+      "title": "义务教育语文课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "chinese",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625852228892.pdf",
+      "file_format": "pdf",
+      "page_count": 109,
+      "sha256": "3ef0ec8a30b5a950211202658df07d99f5427f750f8ba0c3cfda12736b7bd71a",
+      "effect_note": "课标正文以“六三”学制设定学段要求，“五四”学制请另对照 PDF 第14页的说明。",
+      "passages": [
+        {"key": "reading-aloud", "section": "三、课程目标／（三）学段要求／第二学段／阅读与鉴赏第1项", "stage": "primary", "pdf_page": 16, "print_page": "9", "body": "用普通话正确、流利、有感情地朗读课文。初步学会默读，做到不出声，不指读。学习略读，粗知文章大意。", "keywords": "六三学制 三年级 四年级 朗读 默读"},
+        {"key": "poetry", "section": "三、课程目标／（三）学段要求／第二学段／阅读与鉴赏第4项", "stage": "primary", "pdf_page": 17, "print_page": "10", "body": "诵读优秀诗文，注意在诵读过程中体验情感，展开想象，领悟诗文大意。", "keywords": "六三学制 三年级 四年级 古诗 古诗词 诗歌 古诗诵读"},
+        {"key": "reading-context", "section": "三、课程目标／（三）学段要求／第二学段／阅读与鉴赏第2项", "stage": "primary", "pdf_page": 16, "print_page": "9", "body": "能联系上下文，理解词句的意思，体会课文中关键词句表达情意的作用。", "keywords": "六三学制 三年级 四年级 联系上下文 关键词句"},
+        {"key": "reading-annotation", "section": "三、课程目标／（三）学段要求／第二学段／阅读与鉴赏第3项", "stage": "primary", "pdf_page": 17, "print_page": "10", "body": "能初步把握文章的主要内容，体会文章表达的思想感情。学习圈点、批注等阅读方法。能对课文中不理解的地方提出疑问，乐于与他人讨论交流。", "keywords": "六三学制 三年级 四年级 批注 阅读方法"},
+        {"key": "reading-expression", "section": "三、课程目标／（三）学段要求／第二学段／表达与交流第1项", "stage": "primary", "pdf_page": 17, "print_page": "10", "body": "乐于用口头、书面的方式与人交流沟通，愿意与他人分享，增强表达的自信心。", "keywords": "六三学制 三年级 四年级 口语交际 表达"}
+      ]
+    },
+    {
+      "id": "math-2022",
+      "title": "义务教育数学课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "math",
+      "region": "national",
+      "edition": "2022年版（发布页标注2022年5月9日以此为准）",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625858986255.pdf",
+      "file_format": "pdf",
+      "page_count": 189,
+      "sha256": "1183b95c58a65eaac4c456f2d2b329bbe42f65a6482993edb537e3eaf8baa144",
+      "effect_note": "文件依据中国政府网发布通知附件选取。后续修订情况待复核。",
+      "passages": [
+        {"key": "math-observation", "section": "三、课程目标／（一）核心素养内涵／1. 核心素养的构成（1）", "stage": "all", "pdf_page": 12, "print_page": "5", "body": "数学为人们提供了一种认识与探究现实世界的观察方式。通过数学的眼光，可以从现实世界的客观现象中发现数量关系与空间形式，提出有意义的数学问题；能够抽象出数学的研究对象及其属性，形成概念、关系与结构；能够理解自然现象背后的数学原理，感悟数学的审美价值；形成对数学的好奇心与想象力，主动参与数学探究活动，发展创新意识。", "keywords": "数学核心素养 数学眼光 数量关系"},
+        {"key": "middle-algebra", "section": "四、课程内容／初中部分／（一）数与代数", "stage": "middle", "pdf_page": 60, "print_page": "53", "body": "数与代数是数学知识体系的基础之一，是学生认知数量关系、探索数学规律、建立数学模型的基石，可以帮助学生从数量的角度清晰准确地认识、理解和表达现实世界。", "keywords": "初中数学 七年级 代数 数学建模 数学模型"},
+        {"key": "equation-meaning", "section": "四、课程内容／初中部分／数与代数／方程与不等式／方程与方程组第1项", "stage": "middle", "pdf_page": 63, "print_page": "56", "body": "能根据现实情境理解方程的意义，能针对具体问题列出方程；理解方程解的意义，经历估计方程解的过程。", "keywords": "一元一次方程 列方程 方程意义"},
+        {"key": "linear-equation", "section": "四、课程内容／初中部分／数与代数／方程与不等式／方程与方程组第2项", "stage": "middle", "pdf_page": 63, "print_page": "56", "body": "掌握等式的基本性质；能解一元一次方程和可化为一元一次方程的分式方程。", "keywords": "一元一次方程 等式性质 解方程"},
+        {"key": "equation-check", "section": "四、课程内容／初中部分／数与代数／方程与不等式／方程与方程组第8项", "stage": "middle", "pdf_page": 63, "print_page": "56", "body": "能根据具体问题的实际意义，检验方程解的合理性。", "keywords": "一元一次方程 检验方程解 合理性"},
+        {"key": "algebraic-expressions", "section": "四、课程内容／初中部分／数与代数／（3）代数式第1项", "stage": "middle", "pdf_page": 62, "print_page": "55", "body": "借助现实情境了解代数式，进一步理解用字母表示数的意义。", "keywords": "代数式 字母表示数"},
+        {"key": "linear-function", "section": "四、课程内容／初中部分／数与代数／3. 函数／（2）一次函数第1项", "stage": "middle", "pdf_page": 64, "print_page": "57", "body": "结合具体情境体会一次函数的意义，能根据已知条件确定一次函数的表达式", "keywords": "一次函数 表达式"}
+      ]
+    },
+    {
+      "id": "english-2022",
+      "title": "义务教育英语课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "english",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625865933831.pdf",
+      "file_format": "pdf",
+      "page_count": 201,
+      "sha256": "59ec3971e0dbd6ca487c4e4972cbc80effaf2fd62418d07e5f62c6698fa222fb",
+      "effect_note": "文件依据中国政府网发布通知附件选取。后续修订情况待复核。",
+      "passages": [
+        {"key": "english-competencies", "section": "三、课程目标／（一）核心素养内涵", "stage": "all", "pdf_page": 11, "print_page": "4", "body": "英语课程要培养的学生核心素养包括语言能力、文化意识、思维品质和学习能力等方面。", "keywords": "英语核心素养 语言能力 文化意识"},
+        {"key": "english-language", "section": "三、课程目标／（一）核心素养内涵／1. 语言能力", "stage": "all", "pdf_page": 11, "print_page": "4", "body": "语言能力指运用语言和非语言知识以及各种策略，参与特定情境下相关主题的语言活动时表现出来的语言理解和表达能力。", "keywords": "语言理解 表达能力 语言能力"},
+        {"key": "english-assessment", "section": "六、课程实施／（二）评价建议", "stage": "all", "pdf_page": 59, "print_page": "52", "body": "通过形成性评价与终结性评价相结合的多元评价方式，检测和衡量学生在相关学段的学业成就，为高一级学校招生录取提供依据，为评价区域和学校教学质量提供参考，为改进教育教学提供指导。", "keywords": "英语评价 学业评价 教学评价"}
+      ]
+    },
+    {
+      "id": "science-2022",
+      "title": "义务教育科学课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "science",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625878910829.pdf",
+      "file_format": "pdf",
+      "page_count": 193,
+      "sha256": "630b2fb082aed2f0b6aaff1cd30cdea530c41459ee0ffd5847e3e07b7324546f",
+      "effect_note": "文件依据中国政府网发布通知附件选取。后续修订情况待复核。",
+      "passages": [
+        {"key": "science-competencies", "section": "三、课程目标／（一）核心素养内涵", "stage": "all", "pdf_page": 11, "print_page": "4", "body": "科学课程要培养的学生核心素养，主要是指学生在学习科学课程的过程中，逐步形成的适应个人终身发展和社会发展所需要的正确价值观、必备品格和关键能力，是科学课程育人价值的集中体现，包括科学观念、科学思维、探究实践、态度责任等方面。", "keywords": "科学核心素养 科学观念 科学思维"},
+        {"key": "science-concepts", "section": "三、课程目标／（一）核心素养内涵／1. 科学观念", "stage": "all", "pdf_page": 11, "print_page": "4", "body": "科学观念是在理解科学概念、规律、原理的基础上形成的对客观事物的总体认识。", "keywords": "科学观念 科学概念"},
+        {"key": "inquiry", "section": "三、课程目标／（一）核心素养内涵／3. 探究实践", "stage": "all", "pdf_page": 12, "print_page": "5", "body": "探究实践主要指在了解和探索自然、获得科学知识、解决科学问题，以及技术与工程实践过程中，形成的科学探究能力、技术与工程实践能力和自主学习能力。", "keywords": "科学探究 探究能力 工程实践"}
+      ]
+    },
+    {
+      "id": "course-notice-2022",
+      "title": "教育部关于印发义务教育课程方案和课程标准（2022年版）的通知",
+      "organization": "教育部",
+      "kind": "policy",
+      "subject": "general",
+      "region": "national",
+      "edition": "教材〔2022〕2号",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/content_5686535.htm",
+      "file_format": "html",
+      "page_count": null,
+      "sha256": "d9cea5d45687882d273ab26eaf95029e80395fbfd89e62d9dc9509b483f5548a",
+      "effect_note": "可核对发布与开始执行时间。后续修订情况待复核。",
+      "passages": [
+        {"key": "effective-term", "section": "通知正文第1段／开始执行时间", "stage": "all", "anchor": "于2022年秋季学期开始执行。", "body": "现将新修订的义务教育课程方案和语文等16个课程标准印发给你们，于2022年秋季学期开始执行。", "keywords": "课程方案 执行时间 实施日期 教材2号"}
+      ]
+    },
+    {
+      "id": "double-reduction-2021",
+      "title": "关于进一步减轻义务教育阶段学生作业负担和校外培训负担的意见",
+      "organization": "中共中央办公厅、国务院办公厅",
+      "kind": "policy",
+      "subject": "general",
+      "region": "national",
+      "edition": "2021年发布",
+      "url": "https://www.gov.cn/zhengce/2021-07/24/content_5627132.htm",
+      "file_format": "html",
+      "page_count": null,
+      "sha256": "6005ae95d07f82eff7bc0bc9009201f16ef5183e23a7c35857f42ea4cbd2dd00",
+      "effect_note": "已核对所选条款正文，当前效力和地方实施细则待专项复核。",
+      "passages": [
+        {"key": "homework-management", "section": "二、全面压减作业总量和时长／第4项 健全作业管理机制", "stage": "all", "anchor": "健全作业管理机制。", "body": "学校要完善作业管理办法，加强学科组、年级组作业统筹，合理调控作业结构，确保难度不超国家课标。", "keywords": "双减 作业管理 作业难度"},
+        {"key": "homework-time", "section": "二、全面压减作业总量和时长／第5项 分类明确作业总量", "stage": "all", "anchor": "分类明确作业总量。", "body": "学校要确保小学一、二年级不布置家庭书面作业，可在校内适当安排巩固练习；小学三至六年级书面作业平均完成时间不超过60分钟，初中书面作业平均完成时间不超过90分钟。", "keywords": "双减 作业时长 作业时间 作业总量 小学 初中"},
+        {"key": "homework-design", "section": "二、全面压减作业总量和时长／第6项 提高作业设计质量", "stage": "all", "anchor": "提高作业设计质量。", "body": "发挥作业诊断、巩固、学情分析等功能，将作业设计纳入教研体系，系统设计符合年龄特点和学习规律、体现素质教育导向的基础性作业。鼓励布置分层、弹性和个性化作业，坚决克服机械、无效作业，杜绝重复性、惩罚性作业。", "keywords": "双减 分层作业 作业设计 作业评价"},
+        {"key": "homework-guidance", "section": "二、全面压减作业总量和时长／第7项 加强作业完成指导", "stage": "all", "anchor": "加强作业完成指导。", "body": "教师要指导小学生在校内基本完成书面作业，初中生在校内完成大部分书面作业。教师要认真批改作业，及时做好反馈，加强面批讲解，认真分析学情，做好答疑辅导。不得要求学生自批自改作业。", "keywords": "双减 作业批改 作业反馈 作业辅导"},
+        {"key": "after-class-time", "section": "二、全面压减作业总量和时长／第8项 科学利用课余时间", "stage": "all", "anchor": "科学利用课余时间。", "body": "学校和家长要引导学生放学回家后完成剩余书面作业，进行必要的课业学习，从事力所能及的家务劳动，开展适宜的体育锻炼，开展阅读和文艺活动。", "keywords": "双减 课余时间 家务劳动 体育锻炼"}
+      ]
+    },
+    {
+      "id": "beijing-curriculum-2022",
+      "title": "北京市教育委员会关于印发《北京市义务教育课程实施办法》的通知",
+      "organization": "北京市教育委员会",
+      "kind": "policy",
+      "subject": "general",
+      "region": "beijing",
+      "edition": "京教基二〔2022〕11号",
+      "url": "https://www.beijing.gov.cn/zhengce/gfxwj/202209/t20220908_2811104.html",
+      "file_format": "html",
+      "page_count": null,
+      "sha256": "5571be03e7129f6c76a8f3f6524244e3a99af2b7fd8dbd97303555f5f47d0256",
+      "effect_note": "北京市人民政府门户网站于2026年12月14日核验时标注“现行有效”。适用地区为北京市。",
+      "passages": [
+        {"key": "beijing-effective-term", "section": "通知正文／施行时间及实施办法入口", "stage": "all", "anchor": "自2022—2023学年度开始施行", "body": "市教委制定了《北京市义务教育课程实施办法》，自2022—2023学年度开始施行，现印发给你们，请认真贯彻落实。", "keywords": "北京 地方政策 课程实施办法 施行时间"}
+      ]
+    }
+  ]
+}
