@@ -10,7 +10,6 @@ import sys
 import time
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
-import venv
 import webbrowser
 
 
@@ -18,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 STATE = ROOT / ".runtime"
 VENV = ROOT / ".venv"
+PORTABLE = ROOT / ".python" / "python.exe"
 
 
 def fingerprint(files):
@@ -33,6 +33,10 @@ def current(marker, value):
 
 
 def prepare_python():
+    if PORTABLE.is_file() and Path(sys.executable).resolve() == PORTABLE.resolve():
+        return PORTABLE
+    import venv
+
     relative = "Scripts/python.exe" if os.name == "nt" else "bin/python"
     python = VENV / relative
     if not python.is_file():
