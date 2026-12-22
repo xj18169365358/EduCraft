@@ -17,3 +17,11 @@ Windows 启动脚本准备 Python 虚拟环境和前端资源，启动仅监听�
 ```
 
 远程浏览器用 `https://educraft.school.example:8443` 访问。服务在对外监听前要求数据库已有主账号，并根据允许的域名校验请求。HTTPS 登录使用 Secure、HttpOnly 与 SameSite 会话 Cookie。数据库使用同一台主机的本地磁盘，反向代理部署时如需转发 HTTP，请保持独立评估。校内访问范围由部署者通过网络访问控制设置。
+
+## 构建 Windows 便携包
+
+在 Windows x64 的 Python 3.13 开发环境中，可给发布脚本传入官方下载的嵌入式 ZIP 及其页面公布的 SHA-256。脚本校验文件、安装锁定的 Windows wheel、核对运行环境并生成带校验文件的便携 ZIP。Python 许可及依赖许可随包保存。[Python 3.13.15 官方发行页](https://www.python.org/downloads/release/python-31315/)
+
+```powershell
+.\.venv\Scripts\python.exe scripts\release.py v0.5.0 --embed-python C:\Downloads\python-3.13.15-embed-amd64.zip --runtime-sha256 d1f04d990aee1253d8569e8e5104e30fa9f5fa830899f14843448872d936a2cf
+```
