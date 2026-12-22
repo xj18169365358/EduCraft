@@ -27,6 +27,7 @@ def make_engine(data_dir: Path):
     @event.listens_for(engine, "connect")
     def configure_sqlite(connection: sqlite3.Connection, _record):
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA secure_delete = ON")
         connection.execute("PRAGMA busy_timeout = 5000")
 
     return engine

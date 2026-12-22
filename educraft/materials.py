@@ -2,6 +2,9 @@
 
 from io import BytesIO
 import json
+import os
+import site
+import subprocess
 import sys
 from zipfile import ZipFile
 
@@ -11,7 +14,7 @@ EXCERPT_LENGTH = 4000
 SUPPORTED = {".txt", ".docx", ".pdf"}
 
 
-def extract(kind: str, raw: bytes) -> str:
+def extract(kind: str, raw: bytes, *, allow_empty: bool = False) -> str:
     if not raw or len(raw) > MAX_UPLOAD:
         raise ValueError("请选择不超过 6 MB 的资料文件。")
     if kind == ".txt":
@@ -47,14 +50,35 @@ def extract(kind: str, raw: bytes) -> str:
     else:
         raise ValueError("此文件类型无法读取。")
     excerpt = "\n".join(part.strip() for part in parts if part and part.strip())[:EXCERPT_LENGTH]
-    if not excerpt:
+    if not excerpt and not allow_empty:
         raise ValueError("没有可提取的正文。扫描件可先对照原页转录必要段落。")
     return excerpt
 
 
+def parse_material(kind: str, data: bytes, *, allow_empty: bool = False) -> dict:
+    from .db import ROOT
+
+    python = sys.executable
+    env = os.environ.copy()
+    if os.name == "nt":
+        # Launch the real interpreter so a timeout also stops parsing on Windows venvs.
+        python = sys._base_executable
+        env["PYTHONPATH"] = os.pathsep.join([str(ROOT), *site.getsitepackages()])
+    command = [python, "-s", "-m", "educraft.materials", kind]
+    if allow_empty:
+        command.append("allow-empty")
+    try:
+        result = subprocess.run(command, cwd=ROOT, env=env, input=data, capture_output=True, timeout=12, check=True,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return json.loads(result.stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return {"error": "资料读取未完成。请使用更小的文件或粘贴必要的纯文本节选。"}
+
+
 if __name__ == "__main__":
     try:
-        result = {"text": extract(sys.argv[1], sys.stdin.buffer.read(MAX_UPLOAD + 1))}
+        result = {"text": extract(sys.argv[1], sys.stdin.buffer.read(MAX_UPLOAD + 1),
+                                  allow_empty=sys.argv[2:] == ["allow-empty"])}
     except ValueError as error:
         result = {"error": str(error)}
     except Exception:

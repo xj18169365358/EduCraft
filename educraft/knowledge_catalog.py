@@ -36,7 +36,7 @@ class SourceProfile(BaseModel):
     organization: Required
     edition: Required
     url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2040)] = ""
-    subject: Literal["general", "chinese", "math", "english", "science", "other"] = "general"
+    subject: Literal["general", "chinese", "math", "english", "science", "geography", "other"] = "general"
     region: Literal["national", "beijing", "other", "international"] = "national"
     region_note: Short = ""
     stage: Literal["all", "primary", "middle"] = "all"

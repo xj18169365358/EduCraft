@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from .api import DB, Owner, Reviewer
 from .embeddings import SemanticError, semantic_search
 from .knowledge import (
-    add_passage, check_original, document_info, find_passages, find_related, import_official, latest_checks,
+    CATALOG, EXPANDED_CATALOG, add_passage, check_original, document_info, find_passages, find_related, import_official, latest_checks,
     latest_policy_reviews, latest_trust_reviews, library_counts, now, passage_info, pending_publication,
 )
 from .knowledge_models import KnowledgeCheck, KnowledgeDocument, KnowledgeMonitor, KnowledgePassage, PolicyReview, TrustReview
@@ -47,9 +47,9 @@ def overview(_owner: Owner, db: DB):
 
 
 @router.post("/import-official")
-def import_pack(_owner: Reviewer, db: DB):
+def import_pack(_owner: Reviewer, db: DB, pack: Literal["first", "expanded"] = "first"):
     try:
-        return {**import_official(db), "counts": library_counts(db)}
+        return {**import_official(db, EXPANDED_CATALOG if pack == "expanded" else CATALOG), "counts": library_counts(db)}
     except ValueError as error:
         raise HTTPException(409, str(error)) from None
 
@@ -60,7 +60,7 @@ def search(
     q: Annotated[str, Query(max_length=120)] = "",
     status: Literal["verified", "pending", "all"] = "verified",
     kind: Literal["", "curriculum", "policy", "textbook", "research", "case"] = "",
-    subject: Literal["", "general", "chinese", "math", "english", "science", "other"] = "",
+    subject: Literal["", "general", "chinese", "math", "english", "science", "geography", "other"] = "",
     region: Literal["", "national", "beijing", "other", "international"] = "",
     stage: Literal["", "primary", "middle"] = "",
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,

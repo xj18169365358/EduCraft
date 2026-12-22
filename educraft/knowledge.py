@@ -21,11 +21,12 @@ from .net import NoRedirect
 
 
 CATALOG = Path(__file__).parent / "data" / "official_knowledge.json"
+EXPANDED_CATALOG = CATALOG.with_name("expanded_knowledge.json")
 MAX_DOCUMENT_BYTES = 64 * 1024**2
 APPROVED_HOSTS = {"www.gov.cn", "www.beijing.gov.cn"}
 STAGE_NAMES = {"all": "小学 初中 义务教育", "primary": "小学", "middle": "初中"}
 COURSE_NOTICE = "https://www.gov.cn/zhengce/zhengceku/2022-04/21/content_5686535.htm"
-CURRICULUM_IDS = {"curriculum-plan-2022", "chinese-2022", "math-2022", "english-2022", "science-2022", "course-notice-2022"}
+CURRICULUM_IDS = {"curriculum-plan-2022", "chinese-2022", "math-2022", "english-2022", "science-2022", "geography-2022", "course-notice-2022"}
 OFFICIAL_FACTS = {
     **{key: {"formed": "2022-03-25（印发通知成文）", "implementation": "2022 年秋季学期",
              "reference_url": COURSE_NOTICE} for key in CURRICULUM_IDS},
@@ -74,14 +75,14 @@ def add_passage(db: Session, document: KnowledgeDocument, entry_key: str, fields
         search_text=search_text(document, fields, keywords),
         review_status="verified" if reviewed_at else "pending",
         reviewed_at=reviewed_at,
-        reviewed_by="首批官方资料校对" if reviewed_at else None,
+        reviewed_by="官方资料原页校对" if reviewed_at else None,
         **fields,
     ).on_conflict_do_nothing(index_elements=[KnowledgePassage.entry_key])
     return db.execute(statement).rowcount
 
 
-def import_official(db: Session) -> dict:
-    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+def import_official(db: Session, pack: Path = CATALOG) -> dict:
+    catalog = json.loads(pack.read_text(encoding="utf-8"))
     inserted_documents = inserted_passages = 0
     for entry in catalog["documents"]:
         fields = {key: value for key, value in entry.items() if key != "passages"}
