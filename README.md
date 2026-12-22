@@ -27,6 +27,7 @@ EduCraft 面向中国大陆小学、初中教师和师范生。在工作台可�
 5. 点击 **书目与案例 → 导入报告书目**。搜索 `形成性评价` 可找到 Black 和 Wiliam 的研究书目及 DOI，使用 `四年级` 可核对教材的上、下册记录和版次说明。
 6. 搜索框可切换 **相关概念**，例如搜索 `用诗句支持观点`。如要使用 **本地语义检索**，先到模型设置填写本机 Ollama 中已下载的向量模型。
 7. 点 **导入地理扩展课标** 后，可搜索「人地协调观」并回到官方 PDF 第 11 页（印刷页第 4 页），也可载入《社区步行图》示例。
+8. 点 **导入课堂反馈研究**，搜索「反馈的信息内容」，可阅读学术短摘录并打开出版方 PDF 第 1 页。自建教案中勾选 **搜索通用资料**，即可把摘录关联到 **教育理论**。作品导出保留原文位置和作者许可。
 
 首批官方包包含八份文件中的精选短摘录。未入库的正文不会出现在搜索结果中。单页识别使用 Windows 已安装的简体中文 OCR 组件，也可粘贴人工转录文字。教材目录和研究书目上的核对标记仅对应书目信息。
 
@@ -51,6 +52,7 @@ EduCraft 面向中国大陆小学、初中教师和师范生。在工作台可�
 3. 自建教案可在 **关联原文依据** 搜索并选择已核验摘录，填写关联环节和理由。切到 **质量与依据**，查看九项规则检查、缺项及课标原页。初中数学可回到数学课标 PDF 第 63 页（印刷页 56）。
 4. 保存后按 **导出 Word** 或 **导出 PDF**。导出包含教案版本、课标原文、页码和检查记录。PDF 优先使用 Windows 已安装的中文字体，其他运行环境可设置 `EDUCRAFT_PDF_FONT` 指向有嵌入许可的中文 TrueType 字体。
 5. 自建教案可关联核对过的教材目录，填写目标、活动和评价任务的对应关系。在 **质量与依据** 展开八层依据，或按 **导出依据链** 下载独立的 HTML。
+6. 配置模型并保存教案后，可从 **AI 建议** 生成两条待审路径，比较教师示范和学生探究的流程、用时及预期产出。点击采用才会替换当前教学过程。保留的设计理由会在教案中标明需教师复核。
 
 ## 教学工具
 
@@ -67,11 +69,12 @@ EduCraft 面向中国大陆小学、初中教师和师范生。在工作台可�
 
 ### 备份与恢复
 
-下列命令复制一致的数据库副本。恢复命令只能写入尚无 EduCraft 数据库的目录。
+在 EduCraft 目录的 PowerShell 中运行下列命令，便携包使用内置 Python，普通包使用启动时创建的 Python 环境。恢复命令只能写入尚无 EduCraft 数据库的目录。
 
 ```powershell
-.\.venv\Scripts\python.exe -m educraft.backup backup C:\备份\educraft.sqlite3
-.\.venv\Scripts\python.exe -m educraft.backup restore C:\备份\educraft.sqlite3 C:\EduCraft-恢复
+$eduCraftPython = if (Test-Path .\.python\python.exe) { '.\.python\python.exe' } else { '.\.venv\Scripts\python.exe' }
+& $eduCraftPython -m educraft.backup backup C:\备份\educraft.sqlite3
+& $eduCraftPython -m educraft.backup restore C:\备份\educraft.sqlite3 C:\EduCraft-恢复
 .\Start-EduCraft.cmd --data-dir C:\EduCraft-恢复
 ```
 
