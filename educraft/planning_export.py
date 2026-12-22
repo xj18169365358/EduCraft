@@ -18,7 +18,7 @@ def export_blocks(view: dict):
     yield "title", data["title"], None
     yield "meta", f"{view['subject']}，{data['grade']}，{data['duration']} 分钟，保存版本 {view['version']}", None
     yield "meta", f"{view['scope']}。{data['lesson_type'] or '课型待填写'}。", None
-    system = {"six-three": "六三学制", "five-four": "五四学制", "other": "其他学制"}.get(data["school_system"], "学制待核对")
+    system = {"six-three": "六三学制", "five-four": "五四学制", "other": "其他学制"}.get(data["school_system"], "实际班级学制待核对")
     district = {"national": "全国", "beijing": "北京市", "other": data["region_name"]}[data["region"]]
     yield "meta", f"{district} · {system}", None
     yield "heading", "教材与班级条件", None
@@ -26,6 +26,8 @@ def export_blocks(view: dict):
     yield "body", f"教材记录（教师提供，待核对） {textbook}" if textbook else "缺项：教材版本、册次和单元待核对。", None
     if book := view["evidence"].get("textbook"):
         yield "link", f"教材目录　{book['title']} · {book['edition']}", book["url"]
+    if original := view["evidence"].get("material_original"):
+        yield "meta", f"教师私有节选来源　{original['name']}", None
     if data["audience"]:
         yield "body", f"授课对象 {data['audience']}", None
     for key, label in (("prior_knowledge", "已有知识"), ("learning_experience", "学习经验"), ("observed_difficulties", "观察到的困难")):

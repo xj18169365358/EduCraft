@@ -14,15 +14,16 @@ from .knowledge import (
     now, passage_info, pending_publication,
 )
 from .knowledge_models import KnowledgeDocument, KnowledgePassage
+from .material_models import PrivateMaterial
 from .planning_models import LessonPlan, LessonPlanVersion
 from .teaching import ChainError, create_example, revision, view_chain
 
 
 STARTERS = Path(__file__).parent / "data" / "lesson_starters.json"
-PlanKey = Literal["summer-quatrain", "linear-equation", "directions", "paper-bridge"]
-PlanId = Annotated[str, StringConstraints(pattern=r"^(summer-quatrain|linear-equation|directions|paper-bridge|lesson-[0-9a-f]{32})$")]
-Subject = Literal["chinese", "math", "english", "science", "other"]
-SUBJECT_LABELS = {"chinese": "语文", "math": "数学", "english": "英语", "science": "科学", "other": "其他学科"}
+PlanKey = Literal["summer-quatrain", "linear-equation", "directions", "paper-bridge", "neighborhood-map"]
+PlanId = Annotated[str, StringConstraints(pattern=r"^(summer-quatrain|linear-equation|directions|paper-bridge|neighborhood-map|lesson-[0-9a-f]{32})$")]
+Subject = Literal["chinese", "math", "english", "science", "geography", "other"]
+SUBJECT_LABELS = {"chinese": "语文", "math": "数学", "english": "英语", "science": "科学", "geography": "地理", "other": "其他学科"}
 GRADES = {"primary": ("一年级", "二年级", "三年级", "四年级", "五年级", "六年级"),
           "middle": ("七年级", "八年级", "九年级")}
 EVIDENCE_USES = {
@@ -76,6 +77,7 @@ class PlanData(BaseModel):
     textbook_ref: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,70}$")] | None = None
     audience: ShortText = ""
     material_excerpt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = ""
+    material_file: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
     prior_knowledge: LongText = ""
     learning_experience: LongText = ""
     observed_difficulties: LongText = ""
@@ -162,7 +164,8 @@ def sample_evidence(db: Session, lesson: str) -> dict:
         KnowledgePassage.entry_key.in_(keys), KnowledgePassage.review_status == "verified",
     )).all()
     if len(rows) != len(keys):
-        raise ChainError("请先到知识检索导入或更新首批官方资料，载入示例适用的已核验课标摘录。")
+        pack = "地理扩展课标" if lesson == "neighborhood-map" else "首批官方资料"
+        raise ChainError(f"请先到知识检索导入或更新{pack}，载入示例所需的已核验课标摘录。")
     index = {passage.entry_key: (passage, document) for passage, document in rows}
     references = [{
         "use": use, "reason": reason, "document": document_info(index[key][1]),
@@ -321,6 +324,7 @@ def save_plan(db: Session, plan: LessonPlan, request: UpdatePlan) -> LessonPlanV
         evidence = snapshot_evidence(db, plan.account_id, plan.template_key) if request.refresh_evidence else earlier.evidence
     else:
         evidence = custom_evidence(db, request.data, earlier)
+    evidence = bind_material(db, plan.account_id, request.data, earlier, evidence)
     data = request.data.model_dump()
     if data == PlanData.model_validate(earlier.data).model_dump() and evidence == earlier.evidence:
         return earlier
@@ -334,6 +338,19 @@ def save_plan(db: Session, plan: LessonPlan, request: UpdatePlan) -> LessonPlanV
     db.add(saved)
     db.commit()
     return saved
+
+
+def bind_material(db: Session, owner: int, data: PlanData, earlier: LessonPlanVersion, evidence: dict) -> dict:
+    evidence = {key: value for key, value in evidence.items() if key != "material_original"}
+    if not data.material_file:
+        return evidence
+    original = earlier.evidence.get("material_original")
+    if original and original["id"] == data.material_file:
+        return {**evidence, "material_original": original}
+    record = db.get(PrivateMaterial, data.material_file)
+    if not record or record.account_id != owner:
+        raise ChainError("所选私有资料已不在你的文件库。请重新选择。", 422)
+    return {**evidence, "material_original": {"id": record.id, "name": record.name, "sha256": record.sha256}}
 
 
 def live_evidence(db: Session, saved: LessonPlanVersion) -> dict:
@@ -374,6 +391,9 @@ def live_evidence(db: Session, saved: LessonPlanVersion) -> dict:
 def plan_view(db: Session, plan: LessonPlan, saved: LessonPlanVersion) -> dict:
     starter = starter_catalog().get(plan.template_key)
     evidence = live_evidence(db, saved)
+    if original := evidence.get("material_original"):
+        record = db.get(PrivateMaterial, original["id"])
+        evidence["material_original"] = {**original, "available": bool(record and record.account_id == plan.account_id)}
     data = PlanData.model_validate(saved.data)
     return {"key": plan.template_key, "custom": starter is None,
             "subject": starter["subject"] if starter else SUBJECT_LABELS[data.subject],

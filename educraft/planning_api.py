@@ -1,9 +1,4 @@
-import json
-import os
 from pathlib import Path
-import site
-import subprocess
-import sys
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -14,8 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .api import DB, Owner
 from .credentials import key_for
-from .db import ROOT
-from .materials import MAX_UPLOAD, SUPPORTED
+from .materials import MAX_UPLOAD, SUPPORTED, parse_material
 from .models import ModelReviewer, ModelSettings
 from .planning import (
     ChainError, NewPlan, PlanId, PlanKey, Section, UpdatePlan, chosen_path, create_custom_plan,
@@ -152,22 +146,6 @@ def suggestion(key: PlanId, data: SuggestionInput, owner: Owner, db: DB):
         except ChainError as error:
             result["review_error"] = str(error)
     return result
-
-
-def parse_material(kind: str, data: bytes) -> dict:
-    python = sys.executable
-    env = os.environ.copy()
-    if os.name == "nt":
-        # Launch the real interpreter so a timeout also stops parsing on Windows venvs.
-        python = sys._base_executable
-        env["PYTHONPATH"] = os.pathsep.join([str(ROOT), *site.getsitepackages()])
-    try:
-        result = subprocess.run([python, "-s", "-m", "educraft.materials", kind], cwd=ROOT, env=env, input=data,
-                                capture_output=True, timeout=12, check=True,
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return json.loads(result.stdout)
-    except (subprocess.SubprocessError, OSError, ValueError):
-        return {"error": "资料读取未完成。请使用更小的文件或粘贴必要的纯文本节选。"}
 
 
 @router.post("/{key}/material")

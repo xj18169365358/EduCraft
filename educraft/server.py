@@ -21,6 +21,7 @@ from .feed_api import router as feed_router
 from .feeds import run_due_feed
 from .knowledge_api import router as knowledge_router
 from .knowledge_catalog import router as catalog_router
+from .material_api import router as materials_router
 from .members import router as members_router
 from .planning_api import router as planning_router
 from .monitor import monitor_forever
@@ -60,6 +61,7 @@ def create_app(data_dir: Path, site: Path = ROOT / "frontend" / "dist",
     app.include_router(feed_router)
     app.include_router(catalog_router)
     app.include_router(planning_router)
+    app.include_router(materials_router)
     app.include_router(aids_router)
     app.include_router(sharing_router)
     app.include_router(teaching_router)
