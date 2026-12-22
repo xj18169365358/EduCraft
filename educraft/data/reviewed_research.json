@@ -1,0 +1,57 @@
+{
+  "review_date": "2026-12-22",
+  "documents": [
+    {
+      "id": "feedback-wisniewski-zierer-hattie-2020",
+      "title": "The Power of Feedback Revisited: A Meta-Analysis of Educational Feedback Research",
+      "organization": "Frontiers in Psychology",
+      "kind": "research",
+      "subject": "general",
+      "region": "international",
+      "edition": "2020 年 1 月 22 日 · 10 卷 · 3087",
+      "url": "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2019.03087/pdf",
+      "file_format": "pdf",
+      "page_count": 14,
+      "sha256": "1fe0c0b1da12d7d776b994a4e6fda4575dcd2e8f4c1baccb5fb291996341c477",
+      "effect_note": "国际课堂反馈研究，可供教师设计和复核反馈任务时参考。原文报告了明显异质性，无法据此预测任一班级或活动的效果。",
+      "source_profile": {
+        "origin": "academic",
+        "metadata_status": "verified",
+        "reviewed_at": "2026-12-22",
+        "reviewer": "出版方论文原页校对",
+        "review_note": "核对出版方 PDF 第 1 页的标题、作者、DOI 和摘录，第 14 页的版权声明。",
+        "stage": "all",
+        "author": "Benedikt Wisniewski, Klaus Zierer and John Hattie",
+        "reported_date": "2020-01-22",
+        "identifier": "10.3389/fpsyg.2019.03087",
+        "keywords": "课堂反馈 形成性评价 反馈信息 教育理论",
+        "method": "对 435 项反馈研究的元分析。原文摘要报告总体效应及研究间异质性。",
+        "applicability": "可用于讨论反馈内容与反馈方式。实际课堂任务和学生表现仍需教师独立观察。",
+        "use_note": "© 2020 Wisniewski, Zierer and Hattie。保留英语原文并注明出处。",
+        "license_name": "CC BY 4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "excerpt_permission": true
+      },
+      "passages": [
+        {
+          "key": "feedback-information",
+          "section": "摘要 · 反馈的信息内容",
+          "stage": "all",
+          "pdf_page": 1,
+          "print_page": "1",
+          "body": "A moderator analysis revealed that the impact is substantially influenced by the information content conveyed.",
+          "keywords": "具体反馈 反馈的信息内容 教学评价 改进建议"
+        },
+        {
+          "key": "feedback-forms",
+          "section": "摘要 · 反馈形式与异质性",
+          "stage": "all",
+          "pdf_page": 1,
+          "print_page": "1",
+          "body": "However, they also point toward the necessity of interpreting different forms of feedback as independent measures.",
+          "keywords": "反馈方式 反馈形式 评价证据 异质性"
+        }
+      ]
+    }
+  ]
+}
