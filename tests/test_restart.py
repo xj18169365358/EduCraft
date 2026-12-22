@@ -521,6 +521,40 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(self.request(lesson + "?version=2", "DELETE")[0], 204)
                 self.assertEqual(self.request(lesson + "?version=1")[0], 404)
 
+    def test_research_is_linkable_and_exports_page_and_license(self):
+        from urllib.parse import urlencode
+
+        with TemporaryDirectory(prefix="educraft-research-") as data_dir:
+            with self.running(data_dir):
+                self.assertEqual(self.request("/account/setup", "POST", {
+                    "password": "temporary-research-password", "display_name": "研究引用验收",
+                })[0], 201)
+                status, summary = self.request("/knowledge/import-research", "POST")
+                self.assertEqual((status, summary["documents_added"], summary["passages_added"]), (200, 1, 2))
+                self.assertEqual(self.request("/knowledge/import-research", "POST")[1]["passages_added"], 0)
+                query = urlencode({"q": "反馈的信息内容", "kind": "research", "stage": "primary"})
+                passage = self.request(f"/knowledge/search?{query}")[1]["results"][0]
+                self.assertEqual(passage["reviewed_by"], "出版方论文原页校对")
+                self.assertTrue(passage["original_url"].endswith("/pdf#page=1"))
+                _, plan = self.request("/planning", "POST", {"title": "用诗句说明理解", "subject": "chinese", "grade": "四年级"})
+                lesson = "/planning/" + plan["key"]
+                data = {**plan["data"], "citations": [{"passage_id": passage["id"], "use": "research",
+                        "reason": "评价卡提供学生可采取的下一步行动，反馈后复核学生修改。"}]}
+                status, saved = self.request(lesson, "PUT", {"base_version": 1, "data": data})
+                self.assertEqual(status, 200)
+                self.assertFalse(saved["evidence"]["references"][0]["public_quote"])
+                theory = next(layer for layer in saved["evidence"]["layers"] if layer["label"] == "教育理论")
+                self.assertEqual(theory["status"], "有原文关联")
+                with self.browser.open(self.base + "/api" + lesson + "/export/html", timeout=8) as response:
+                    html = response.read().decode("utf-8")
+                self.assertIn("/pdf#page=1", html)
+                self.assertIn("https://creativecommons.org/licenses/by/4.0/", html)
+                self.assertIn("原文关联已核对", html)
+                with self.browser.open(self.base + "/api" + lesson + "/export/docx", timeout=8) as response:
+                    with ZipFile(BytesIO(response.read())) as document:
+                        self.assertIn(b"CC BY 4.0", document.read("word/document.xml"))
+                        self.assertIn(b"/pdf#page=1", document.read("word/_rels/document.xml.rels"))
+
     def test_private_original_survives_restart_and_respects_owner(self):
         from urllib.parse import urlencode
 

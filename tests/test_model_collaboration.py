@@ -1,5 +1,6 @@
 """Verify the request boundaries and optional Windows credential storage."""
 
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,11 +15,31 @@ from educraft.credentials import forget_key, read_key, save_key
 from educraft.db import make_engine, migrate
 from educraft.knowledge import import_official
 from educraft.models import Account, ModelReviewer, ModelSettings
-from educraft.planning import NewPlan, create_custom_plan, plan_version
+from educraft.planning import ChainError, NewPlan, create_custom_plan, plan_version
 from educraft.planning_api import SuggestionInput, suggestion
+from educraft.planning_suggestions import draft_paths
 
 
 class CollaborationTest(unittest.TestCase):
+    def test_generated_paths_validate_structure_and_class_minutes(self):
+        step = {"name": "核对诗句", "teacher": "提供任务", "learner": "朗读和解释",
+                "outcome": "有证据的口头解释", "risk": "提供句式支架", "minutes": 20}
+        guided = {"title": "共同朗读", "reason": "从示范建立证据标准。", "activities": [step, {**step, "name": "独立解释"}]}
+        inquiry = {"title": "小组证据卡", "reason": "从学生解释中发现理解困难。", "activities": [
+            {**step, "name": "独立证据卡"}, {**step, "name": "互评证据卡"},
+        ]}
+        context = {"课时分钟数": 40}
+        with patch("educraft.planning_suggestions.model_suggestion", side_effect=[json.dumps(guided), json.dumps(inquiry)] * 2) as model:
+            paths = draft_paths("ollama", "fixture", "", context)
+            self.assertEqual([path["title"] for path in paths], ["示范引导 · 共同朗读", "学生探究 · 小组证据卡"])
+            self.assertNotEqual(model.call_args_list[0].args[3]["路径要求"], model.call_args_list[1].args[3]["路径要求"])
+            adjusted = draft_paths("ollama", "fixture", "", {"课时分钟数": 35})
+            self.assertTrue(all(path["schedule_adjusted"] for path in adjusted))
+            self.assertTrue(all(sum(step["minutes"] for step in path["activities"]) == 35 for path in adjusted))
+        with patch("educraft.planning_suggestions.model_suggestion", return_value="not a structured draft"):
+            with self.assertRaisesRegex(ChainError, "可用的路径"):
+                draft_paths("ollama", "fixture", "", context)
+
     def test_models_share_only_authorized_context_and_review_the_actual_draft(self):
         with TemporaryDirectory() as folder:
             engine = make_engine(Path(folder))
