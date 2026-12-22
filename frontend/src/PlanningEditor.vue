@@ -4,6 +4,7 @@ import { api, errorMessage, formatDate } from './api'
 import KnowledgeCitation from './KnowledgeCitation.vue'
 import { attachDraftGuard } from './draftGuard'
 import { policyStatuses, trustStatuses, type KnowledgeDocument } from './knowledge'
+import type { MaterialsResponse, PrivateMaterial } from './materials'
 import PlanEvidencePicker from './PlanEvidencePicker.vue'
 import { teachingStatus } from './teaching'
 import { activityFields, comparePlan, pathLabels, planSections, planSubjects, schoolSystems, type PathPreview, type PlanData, type PlanKey,
@@ -22,6 +23,9 @@ const error = ref('')
 const note = ref('')
 const refreshEvidence = ref(false)
 const materials = ref('')
+const materialId = ref<string | null>(null)
+const showSavedMaterials = ref(false)
+const savedMaterials = ref<PrivateMaterial[]>([])
 const previewPath = ref<PathPreview>()
 const chosenPath = ref('')
 const target = ref<Section>('goals')
@@ -159,10 +163,41 @@ function upload(event: Event) {
   input.value = ''
   if (!file) return
   materials.value = ''
+  materialId.value = null
   return withWork(async () => {
     const data = await api<{ text: string }>(`${url}/material?${new URLSearchParams({ name: file.name })}`, { method: 'POST', body: file })
     materials.value = data.text
   })
+}
+
+function browseMaterials() {
+  if (showSavedMaterials.value) {
+    showSavedMaterials.value = false
+    return
+  }
+  return withWork(async () => {
+    const result = await api<MaterialsResponse>('/materials', { signal: controller.signal })
+    savedMaterials.value = result.items
+    showSavedMaterials.value = true
+  })
+}
+
+function previewMaterial(item: PrivateMaterial) {
+  return withWork(async () => {
+    const record = await api<PrivateMaterial>(`/materials/${item.id}`, { signal: controller.signal })
+    materials.value = record.excerpt ?? ''
+    materialId.value = record.id
+    if (!materials.value) error.value = '该原文件没有可自动提取的文字。请打开原件并手工填写必要节选。'
+  })
+}
+
+function useMaterial() {
+  if (!draft.value) return
+  if (materials.value) draft.value.material_excerpt = materials.value
+  draft.value.material_file = materialId.value
+  materials.value = ''
+  materialId.value = null
+  showSavedMaterials.value = false
 }
 
 function suggest(mode: 'offline' | 'model' | 'collaborate') {
@@ -289,7 +324,29 @@ onUnmounted(() => {
           <label class="field full-width">教材与资料节选<textarea v-model="draft.material_excerpt" rows="2" maxlength="4000" placeholder="可粘贴有权使用的必要段落"></textarea></label>
           <label class="field full-width">载入有权使用的资料节选<input type="file" accept=".txt,.docx,.pdf" :disabled="working" @change="upload"><span class="optional">支持 TXT、DOCX、带文字的 PDF。只提取短节选，供你预览。</span></label>
         </div>
-        <div v-if="materials" class="plan-preview"><p>{{ materials }}</p><button class="button secondary" type="button" @click="draft.material_excerpt = materials; materials = ''">使用这段节选</button></div>
+        <div class="plan-tools">
+          <button class="button secondary" type="button" :disabled="working" :aria-expanded="showSavedMaterials" @click="browseMaterials">从私有资料选取</button>
+          <a href="#/materials">管理私有资料</a>
+        </div>
+        <div v-if="draft.material_file" class="muted">
+          已关联原文件
+          <a v-if="saved.evidence.material_original?.id === draft.material_file && saved.evidence.material_original?.available"
+            :href="`/api/materials/${draft.material_file}/download`">{{ saved.evidence.material_original.name }}</a>
+          <span v-else-if="saved.evidence.material_original?.id === draft.material_file">{{ saved.evidence.material_original.name }}（原文件已移除）</span>
+          <button class="text-button" type="button" @click="draft.material_file = null">解除文件关联</button>
+        </div>
+        <div v-if="showSavedMaterials" class="plan-preview">
+          <p v-if="!savedMaterials.length" class="muted">尚未保存私有原文件。</p>
+          <ul v-else class="plan-list-items">
+            <li v-for="item in savedMaterials" :key="item.id">
+              <strong>{{ item.name }}</strong><button class="button secondary" type="button" :disabled="working" @click="previewMaterial(item)">预览资料</button>
+            </li>
+          </ul>
+        </div>
+        <div v-if="materials || materialId" class="plan-preview">
+          <p v-if="materials" class="material-preview">{{ materials }}</p>
+          <button class="button secondary" type="button" @click="useMaterial">{{ materials ? '使用这段节选' : '关联原文件' }}</button>
+        </div>
       </section>
 
       <section class="panel chain-card">

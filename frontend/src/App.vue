@@ -13,6 +13,7 @@ import TeachingChain from './TeachingChain.vue'
 import PlanningWorkspace from './PlanningWorkspace.vue'
 import PlanningEditor from './PlanningEditor.vue'
 import TeachingAids from './TeachingAids.vue'
+import MaterialsLibrary from './MaterialsLibrary.vue'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 import Community from './Community.vue'
 import type { PlanKey } from './planning'
@@ -40,8 +41,9 @@ const onMembers = computed(() => routePath.value === '/members')
 const canReview = computed(() => account.value?.role === 'admin' || account.value?.role === 'reviewer')
 const onTeaching = computed(() => routePath.value === '/teaching')
 const onPlanning = computed(() => routePath.value === '/planning' || routePath.value.startsWith('/planning/'))
-const planKey = computed(() => /^\/planning\/(summer-quatrain|linear-equation|directions|paper-bridge|lesson-[0-9a-f]{32})$/.exec(routePath.value)?.[1] as PlanKey | undefined)
+const planKey = computed(() => /^\/planning\/(summer-quatrain|linear-equation|directions|paper-bridge|neighborhood-map|lesson-[0-9a-f]{32})$/.exec(routePath.value)?.[1] as PlanKey | undefined)
 const onAids = computed(() => routePath.value === '/aids' || routePath.value.startsWith('/aids/'))
+const onMaterials = computed(() => routePath.value === '/materials')
 const aidId = computed(() => /^\/aids\/([0-9a-f]{32})$/.exec(routePath.value)?.[1] ?? '')
 const onCommunity = computed(() => routePath.value === '/community' || routePath.value.startsWith('/community/'))
 const shareId = computed(() => /^\/community\/([0-9a-f]{32})$/.exec(routePath.value)?.[1] ?? '')
@@ -138,13 +140,13 @@ function showSaved(id: string) {
           <a href="#/planning" :aria-current="onPlanning ? 'page' : undefined">
             <span class="nav-icon book-icon" aria-hidden="true"></span>智能备课
           </a>
-          <a href="#/aids" :aria-current="onAids ? 'page' : undefined">
+          <a href="#/aids" :aria-current="onAids || onMaterials ? 'page' : undefined">
             <span class="nav-icon book-icon" aria-hidden="true"></span>教学工具
           </a>
           <a href="#/community" :aria-current="onCommunity ? 'page' : undefined">
             <span class="nav-icon chain-icon" aria-hidden="true"></span>资源共享
           </a>
-          <a href="#/knowledge" :aria-current="!onSettings && !onSources && !onTeaching && !onPlanning && !onAids && !onMembers && !onCommunity ? 'page' : undefined">
+          <a href="#/knowledge" :aria-current="!onSettings && !onSources && !onTeaching && !onPlanning && !onAids && !onMaterials && !onMembers && !onCommunity ? 'page' : undefined">
             <span class="nav-icon library-icon" aria-hidden="true"></span>知识检索
           </a>
           <a href="#/sources" :aria-current="onSources ? 'page' : undefined">
@@ -169,7 +171,7 @@ function showSaved(id: string) {
 
       <main id="workspace" ref="main" tabindex="-1" class="workspace">
         <header class="workspace-bar">
-          <span>{{ onSettings || onMembers ? '设置' : onTeaching || onPlanning || onAids || onCommunity ? '备课' : '知识库' }}</span>
+          <span>{{ onSettings || onMembers ? '设置' : onTeaching || onPlanning || onAids || onMaterials || onCommunity ? '备课' : '知识库' }}</span>
           <span class="local-label"><span aria-hidden="true"></span>{{ local ? '本地工作区' : '教学工作区' }}</span>
         </header>
         <div class="workspace-content">
@@ -178,6 +180,7 @@ function showSaved(id: string) {
           <WorkspaceMembers v-else-if="onMembers && account.role === 'admin'" />
           <PlanningEditor v-else-if="planKey" :plan-key="planKey" :key="planKey" />
           <PlanningWorkspace v-else-if="onPlanning" />
+          <MaterialsLibrary v-else-if="onMaterials" />
           <TeachingAids v-else-if="onAids" :aid-id="aidId" :key="aidId" />
           <Community v-else-if="onCommunity" :id="shareId" :key="shareId" :can-review="canReview" />
           <TeachingChain v-else-if="onTeaching" />

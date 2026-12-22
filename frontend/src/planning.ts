@@ -7,8 +7,8 @@ export const planSections = {
 } as const
 
 export type Section = keyof typeof planSections
-export type PlanKey = 'summer-quatrain' | 'linear-equation' | 'directions' | 'paper-bridge' | `lesson-${string}`
-export const planSubjects = { chinese: '语文', math: '数学', english: '英语', science: '科学', other: '其他学科' } as const
+export type PlanKey = 'summer-quatrain' | 'linear-equation' | 'directions' | 'paper-bridge' | 'neighborhood-map' | `lesson-${string}`
+export const planSubjects = { chinese: '语文', math: '数学', english: '英语', science: '科学', geography: '地理', other: '其他学科' } as const
 export const grades = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '七年级', '八年级', '九年级']
 export const citationUses = { goals: '教学目标', focus: '教材与重难点', research: '教育理论', strategy: '教学策略', activities: '教学活动', assessment: '课堂评价' } as const
 export const schoolSystems = { '': '待核对', 'six-three': '六三学制', 'five-four': '五四学制', other: '其他学制' } as const
@@ -19,6 +19,7 @@ export type GoalAlignment = { goal: string; activity: string; task: string; crit
 export type PlanData = Record<Section, string> & {
   title: string; grade: string; lesson_type: string; duration: number; textbook: string; volume: string; unit: string;
   audience: string; material_excerpt: string; prior_knowledge: string; learning_experience: string;
+  material_file: string | null;
   observed_difficulties: string; teacher_check: string; pathway: string; activities: Activity[];
   suggestion_origins: Partial<Record<Section, 'offline' | 'ai'>>;
   subject: PlanSubject | null; citations: EvidenceChoice[];
@@ -36,6 +37,7 @@ export type PlanView = {
   key: PlanKey; subject: string; scope: string; grades: string[]; paths: Record<string, string>; saved_at: string; custom: boolean;
   version: number; current_version: number; data: PlanData;
   evidence: { chain_version: number | null; references: PlanReference[]; gaps: string[]; textbook?: KnowledgeDocument;
+    material_original?: { id: string; name: string; available: boolean };
     layers: { label: string; note: string; references: number[]; status: '有原文关联' | '教师记录待复核' | '缺少可用依据'; action: string }[];
   };
   quality: QualityFinding[];
@@ -49,6 +51,7 @@ export const activityFields = { teacher: '教师活动', learner: '学生活动'
 export const pathLabels: Record<string, string> = {
   reading: '从诵读进入理解', evidence: '用诗句证据卡研读', context: '从现实情境列方程', balance: '用等式图示解释变形',
   map: '同伴地图任务', roleplay: '模拟问路对话', compare: '比较两种纸桥', redesign: '依据记录改进纸桥',
+  'map-reading': '比较两条路线', 'map-redesign': '用图上证据修改路线',
 }
 
 export function comparePlan(base: PlanData, current: PlanData) {

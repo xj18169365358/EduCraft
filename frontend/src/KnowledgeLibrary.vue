@@ -67,15 +67,15 @@ async function load() {
   }
 }
 
-async function importOfficial() {
+async function importOfficial(pack: 'first' | 'expanded' = 'first') {
   importing.value = true
   importError.value = ''
   notice.value = ''
   try {
-    const summary = await api<ImportResult>('/knowledge/import-official', { method: 'POST' })
+    const summary = await api<ImportResult>(`/knowledge/import-official?pack=${pack}`, { method: 'POST' })
     notice.value = summary.documents_added || summary.passages_added
       ? `已导入 ${summary.documents_added} 份资料、${summary.passages_added} 条已核验摘录。`
-      : '首批官方资料已在库中。'
+      : pack === 'expanded' ? '地理扩展课标已在库中。' : '首批官方资料已在库中。'
     await load()
   } catch (cause) {
     importError.value = errorMessage(cause)
@@ -122,7 +122,7 @@ onUnmounted(() => {
     <div class="chain-header-actions">
       <a class="button secondary" href="#/knowledge/feeds">官方来源更新</a>
       <a class="button secondary" href="#/knowledge/catalog">书目与案例</a>
-      <button v-if="canReview" class="button" :class="hasLibrary ? 'secondary' : 'primary'" type="button" :disabled="importing || loading" @click="importOfficial">
+      <button v-if="canReview" class="button" :class="hasLibrary ? 'secondary' : 'primary'" type="button" :disabled="importing || loading" @click="importOfficial()">
         {{ importing ? '正在导入…' : '导入官方资料' }}
       </button>
     </div>
@@ -143,6 +143,7 @@ onUnmounted(() => {
       <nav aria-label="知识库视图">
         <a href="#/knowledge" :aria-current="!showDocuments ? 'page' : undefined">搜索摘录</a>
         <a href="#/knowledge/documents" :aria-current="showDocuments ? 'page' : undefined">已入库资料</a>
+        <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importOfficial('expanded')">导入地理扩展课标</button>
       </nav>
       <p>{{ overview.counts.documents }} 份资料 · {{ overview.counts.verified }} 条已核验<span v-if="overview.counts.pending"> · {{ overview.counts.pending }} 条待核验</span></p>
     </div>

@@ -175,6 +175,7 @@ onUnmounted(() => {
       <p v-if="aid">{{ schema?.label }} · {{ historical ? '历史版本' : '保存版本' }} {{ aid.version }}</p>
       <p v-else-if="!aidId">为课堂准备材料，也可以从已保存的教案带入内容。</p>
     </div>
+    <a v-if="!aidId" class="button secondary" href="#/materials">私有资料</a>
     <div v-if="aid && draft" class="chain-header-actions">
       <button v-if="aid.kind === 'slides'" class="button secondary" type="button" :disabled="!draft.rows.length" @click="present">开始放映</button>
       <template v-if="!dirty && !working">

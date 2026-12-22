@@ -1,5 +1,5 @@
 export const kinds = { curriculum: '课程方案与课标', policy: '教育政策', textbook: '教材', research: '学术研究', case: '教学案例' } as const
-export const subjects = { general: '通用', chinese: '语文', math: '数学', english: '英语', science: '科学', other: '其他学科' } as const
+export const subjects = { general: '通用', chinese: '语文', math: '数学', english: '英语', science: '科学', geography: '地理', other: '其他学科' } as const
 export const regions = { national: '全国', beijing: '北京', other: '其他地方', international: '国际' } as const
 export const stages = { all: '小学与初中', primary: '小学', middle: '初中' } as const
 export const origins = { official: '官方来源', publisher: '出版物', academic: '学术研究', teacher_authorized: '教师授权资料', ai_simulation: 'AI 模拟案例' } as const
