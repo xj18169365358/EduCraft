@@ -1,0 +1,1 @@
+"""EduCraft local workshop."""
