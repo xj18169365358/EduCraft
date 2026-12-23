@@ -15,6 +15,7 @@ from .knowledge import (
 )
 from .knowledge_models import KnowledgeDocument, KnowledgePassage
 from .material_models import PrivateMaterial
+from .lesson_alignment import check_alignments, worked_alignments
 from .planning_models import LessonPlan, LessonPlanVersion
 from .teaching import ChainError, create_example, revision, view_chain
 
@@ -60,6 +61,7 @@ class GoalAlignment(BaseModel):
     activity: ShortText = ""
     task: LongText = ""
     criterion: LongText = ""
+    passage_ids: Annotated[list[Annotated[int, Field(gt=0, le=2**63 - 1)]], Field(max_length=16)] = Field(default_factory=list)
 
 
 class PlanData(BaseModel):
@@ -103,6 +105,8 @@ class PlanData(BaseModel):
         pairs = {(item.passage_id, item.use) for item in self.citations}
         if len(pairs) != len(self.citations):
             raise ValueError("同一段原文在同一环节只能关联一次。")
+        if any(len(set(row.passage_ids)) != len(row.passage_ids) for row in self.alignments):
+            raise ValueError("一个目标下不能重复关联同一摘录。")
         if self.region == "other" and not self.region_name:
             raise ValueError("请选择或填写适用地区。")
         if self.textbook_confirmed and not (self.textbook and self.volume and self.unit):
@@ -155,11 +159,13 @@ def plan_version(db: Session, plan: LessonPlan, version: int | None = None) -> L
     return item
 
 
-def chosen_path(key: str, path: str) -> dict:
+def chosen_path(db: Session, plan: LessonPlan, path: str) -> dict:
+    key = plan.template_key
     starter = starter_catalog()[key]
     if path not in starter["paths"]:
         raise ChainError("没有找到这个教学路径。", 404)
-    return {"id": path, "description": starter["paths"][path], "activities": starter["activities"][path]}
+    return {"id": path, "description": starter["paths"][path], "activities": starter["activities"][path],
+            "alignments": worked_alignments(db, key, path, plan_version(db, plan).evidence)}
 
 
 def sample_evidence(db: Session, lesson: str) -> dict:
@@ -307,7 +313,8 @@ def create_plan(db: Session, owner: int, key: str) -> LessonPlan:
     starter = starter_catalog()[key]
     evidence = snapshot_evidence(db, owner, key)
     initial_path = next(iter(starter["paths"]))
-    data = PlanData(title=starter["title"], pathway=initial_path, activities=starter["activities"][initial_path], **starter["common"])
+    data = PlanData(title=starter["title"], pathway=initial_path, activities=starter["activities"][initial_path],
+                    alignments=worked_alignments(db, key, initial_path, evidence), **starter["common"])
     statement = insert(LessonPlan).values(account_id=owner, template_key=key, current_version=1)
     inserted = db.execute(statement.on_conflict_do_nothing(index_elements=[LessonPlan.account_id, LessonPlan.template_key])).rowcount
     plan = find_plan(db, owner, key)
@@ -382,6 +389,8 @@ def live_evidence(db: Session, saved: LessonPlanVersion) -> dict:
         elif pair[1].id in unpublished:
             status = "needs_review"
         checked = latest.get(ref["document"]["id"])
+        if checked and checked.status == "unavailable" and status == "verified":
+            status = "needs_review"
         doc_id = ref["document"]["id"]
         validity = policies[doc_id].classification if doc_id in policies else "pending" if ref["document"]["kind"] == "policy" else None
         if status == "verified" and validity and validity != "current":
@@ -402,13 +411,39 @@ def plan_view(db: Session, plan: LessonPlan, saved: LessonPlanVersion) -> dict:
         record = db.get(PrivateMaterial, original["id"])
         evidence["material_original"] = {**original, "available": bool(record and record.account_id == plan.account_id)}
     data = PlanData.model_validate(saved.data)
+    values = data.model_dump()
+    evidence["goal_checks"] = check_alignments(values, evidence)
+    example = None
+    if starter and not data.alignments and data.pathway in starter["paths"]:
+        rows = worked_alignments(db, plan.template_key, data.pathway, evidence)
+        example = {"rows": rows, "checks": check_alignments({**values, "alignments": rows}, evidence)}
+    evidence["layers"] = evidence_layers(data, evidence)
+    evidence["gaps"] = [*evidence["gaps"], *unsupported_suggestions(data, evidence)]
+    if starter and data.school_system == "five-four":
+        evidence["gaps"].append("本示例按六三学制设计，请对照五四学制的学段要求重新核对课标关联。")
     return {"key": plan.template_key, "custom": starter is None,
             "subject": starter["subject"] if starter else SUBJECT_LABELS[data.subject],
             "scope": starter["scope"] if starter else ("小学" if grade_stage(data.grade, data.school_system) == "primary" else "初中"),
             "grades": starter["grades"] if starter else [grade for group in GRADES.values() for grade in group],
             "paths": starter["paths"] if starter else {}, "saved_at": saved.saved_at,
-            "version": saved.number, "current_version": plan.current_version, "data": data.model_dump(),
-            "evidence": {**evidence, "layers": evidence_layers(data, evidence)}, "quality": quality_findings(data.model_dump(), evidence)}
+            "version": saved.number, "current_version": plan.current_version, "data": values,
+            "goal_example": example, "evidence": evidence, "quality": quality_findings(values, evidence)}
+
+
+def unsupported_suggestions(data: PlanData, evidence: dict) -> list[str]:
+    verified = [ref for ref in evidence["references"] if ref["status"] == "verified"]
+    missing = []
+    for field, origin in data.suggestion_origins.items():
+        if origin != "ai" or not getattr(data, field):
+            continue
+        if field == "textbook_analysis" and data.textbook_confirmed and data.material_excerpt:
+            continue
+        label = EVIDENCE_USES.get(field)
+        if not label or not any(label in ref["use"] for ref in verified):
+            missing.append(SECTION_LABELS[field])
+    if data.activity_origin == "ai" and not any("教学活动" in ref["use"] for ref in verified):
+        missing.append("教学活动")
+    return [f"{name} · AI 设计建议，尚无直接来源支持。" for name in missing]
 
 
 def evidence_layers(data: PlanData, evidence: dict) -> list[dict]:
@@ -454,9 +489,17 @@ def quality_findings(data: dict, evidence: dict) -> list[dict]:
     length = sum(item["minutes"] for item in activities)
     coverage = all(any(part in ref["use"] for ref in verified) for part in ("教学目标", "教学活动", "课堂评价"))
     textbook = bool((data["textbook"] or evidence.get("textbook")) and data["material_excerpt"])
-    activity_names = {activity["name"] for activity in activities if activity["name"]}
-    alignments = data["alignments"]
-    incomplete_alignment = any(not (row["goal"] and row["activity"] in activity_names and row["task"] and row["criterion"]) for row in alignments)
+    checks = evidence["goal_checks"]
+    alignment_issues = [f"第 {i} 项" for i, check in enumerate(checks, 1) if check["warnings"]]
+    alignment_issue = ("尚未建立目标与评价对应。" if not checks else
+                       "、".join(alignment_issues) + "需补齐或复核，请展开逐项目标查看。" if alignment_issues else
+                       "请逐项核对评价判据与学习目标。")
+    aligned = bool(checks and not alignment_issues)
+    missing_layers = [layer["label"] for layer in evidence["layers"] if layer["status"] == "缺少可用依据"]
+    complete = aligned and coverage and not evidence["gaps"] and not missing_layers
+    completeness = "目标、活动和评价均有原文关联。" if complete else "有教学依据缺项，或部分来源需要复核。"
+    if missing_layers:
+        completeness = "待补充或复核的依据包括" + "、".join(missing_layers) + "。"
     findings = [
         ("课标一致性", "复核" if curriculum else "缺项", f"有 {len(curriculum)} 条可用课标关联。" if curriculum else "当前缺少可用的课标关联。",
          "课标摘录提供学习方向，具体教法需要教师核对。", "逐项对照引用的学段、原文和学习目标。"),
@@ -470,13 +513,13 @@ def quality_findings(data: dict, evidence: dict) -> list[dict]:
         ("教学活动", "通过" if activities and all(item["teacher"] and item["learner"] and item["outcome"] for item in activities) else "缺项",
          "各环节的师生活动和产出已填写。" if activities and all(item["teacher"] and item["learner"] and item["outcome"] for item in activities) else "有环节缺少活动或产出。",
          "规则检查只覆盖可见的流程结构。", "为每个环节明确教师做什么、学生做什么和留下什么。"),
-        ("评价一致性", "复核" if data["assessment"] and data["goals"] and not incomplete_alignment else "缺项",
-         "对应记录有空项，或引用了已改名的课堂环节。" if incomplete_alignment else "需把评价证据与目标逐条对照。",
+        ("评价一致性", "复核" if data["assessment"] and data["goals"] and aligned else "缺项",
+         alignment_issue if data["assessment"] and data["goals"] else "请填写教学目标和课堂评价。",
          "实际评价工具由教师根据目标与学情选择。", "把离堂卡、讲解或解题过程对应到每一项目标。"),
         ("教学创新性", "复核", "比较教学路径是否适合本课。", "提问、合作或情境本身无法证明教学效果。", "比较两条路径的学生产出和实施条件，再决定采用哪条。"),
         ("实际可实施性", "通过" if length == data["duration"] and data["resources"] else "缺项", f"活动合计 {length} 分钟，计划课时 {data['duration']} 分钟。",
          "时间和资源是实施检查的基本条件。", "校对用时总和并补齐所需资源，预留反馈时间。"),
-        ("依据完整性", "复核" if coverage and not evidence["gaps"] else "缺项", "目标、活动和评价均有原文关联。" if coverage and not evidence["gaps"] else "有教学依据缺项，或部分来源需要复核。",
+        ("依据完整性", "复核" if complete else "缺项", completeness,
          "关联保留原文和页码，课堂组织和评价判据仍需教师判断。", "检查各环节的缺项，优先恢复发生变化或待复核的原文引用。"),
     ]
     if data["teacher_check"]:

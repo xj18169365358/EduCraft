@@ -95,9 +95,9 @@ def remove(key: PlanId, owner: Owner, db: DB, version: Annotated[int, Query(ge=1
 
 
 @router.get("/{key}/paths/{path}")
-def pathway(key: PlanKey, path: str, _owner: Owner):
+def pathway(key: PlanKey, path: str, owner: Owner, db: DB):
     try:
-        return chosen_path(key, path)
+        return chosen_path(db, plan_required(db, owner, key), path)
     except ChainError as error:
         raise HTTPException(error.status, str(error)) from None
 
