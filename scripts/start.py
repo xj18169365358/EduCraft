@@ -19,6 +19,16 @@ VENV = ROOT / ".venv"
 PORTABLE = ROOT / ".python" / "python.exe"
 
 
+def show_status(message, *, error=False):
+    stream = sys.stderr if error else sys.stdout
+    try:
+        print(message, file=stream, flush=True)
+    except UnicodeEncodeError:
+        # Some Windows launchers redirect output to a legacy Western code page.
+        stream.buffer.write((message + "\n").encode("utf-8"))
+        stream.buffer.flush()
+
+
 def fingerprint(files):
     digest = hashlib.sha256()
     for path in sorted(files):
@@ -39,13 +49,13 @@ def prepare_python():
     relative = "Scripts/python.exe" if os.name == "nt" else "bin/python"
     python = VENV / relative
     if not python.is_file():
-        print("正在创建 EduCraft 的 Python 环境…", flush=True)
+        show_status("正在创建 EduCraft 的 Python 环境…")
         venv.EnvBuilder(with_pip=True).create(VENV)
     marker = VENV / "educraft-requirements"
     lock = ROOT / "requirements.txt"
     digest = fingerprint([lock])
     if not current(marker, digest):
-        print("正在安装后端依赖…", flush=True)
+        show_status("正在安装后端依赖…")
         subprocess.run([python, "-m", "pip", "--disable-pip-version-check", "install", "-r", lock], check=True)
         marker.write_text(digest, encoding="utf-8")
     return python
@@ -68,10 +78,10 @@ def prepare_frontend():
     dependency_hash = fingerprint([package, lock])
     npm_marker = FRONTEND / "node_modules" / "educraft-dependencies"
     if not current(npm_marker, dependency_hash):
-        print("正在安装界面依赖…", flush=True)
+        show_status("正在安装界面依赖…")
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=FRONTEND, check=True)
         npm_marker.write_text(dependency_hash, encoding="utf-8")
-    print("正在构建工作台界面…", flush=True)
+    show_status("正在构建工作台界面…")
     subprocess.run([npm, "run", "build"], cwd=FRONTEND, check=True)
     build_marker.write_text(build_hash, encoding="utf-8")
 
@@ -100,7 +110,7 @@ def run_server(python, port, data_dir, open_browser):
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline and child.poll() is None:
             if workbench_ready(port):
-                print(f"EduCraft 已启动。浏览器地址 {address}，按 Ctrl+C 停止。", flush=True)
+                show_status(f"EduCraft 已启动。浏览器地址 {address}，按 Ctrl+C 停止。")
                 if open_browser:
                     webbrowser.open(address)
                 return child.wait()
@@ -136,7 +146,7 @@ def main():
         except OSError:
             address = f"http://127.0.0.1:{args.port}"
             if not args.data_dir and not args.no_browser and workbench_ready(args.port, default_only=True):
-                print(f"EduCraft 已在运行，正在打开 {address}", flush=True)
+                show_status(f"EduCraft 已在运行，正在打开 {address}")
                 if webbrowser.open(address):
                     return 0
                 raise RuntimeError(f"请在浏览器地址栏输入 {address}。") from None
@@ -151,5 +161,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
-        print(f"无法启动 EduCraft。{error}", file=sys.stderr)
+        show_status(f"无法启动 EduCraft。{error}", error=True)
         raise SystemExit(1) from None
