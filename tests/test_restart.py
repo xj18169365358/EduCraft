@@ -640,6 +640,122 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(self.request(lesson + "?version=3", "DELETE")[0], 204)
                 self.assertEqual(self.request(lesson + "?version=1")[0], 404)
 
+    def test_quality_excerpts_match_subject_grade_and_original_pages(self):
+        from urllib.parse import urlencode
+
+        with TemporaryDirectory(prefix="educraft-quality-") as folder, self.running(folder):
+            self.request("/account/setup", "POST", {"password": "test-quality-catalog", "display_name": "核对课标"})
+            self.request("/knowledge/import-official", "POST")
+            path = "/knowledge/import-official?pack=quality"
+            status, imported = self.request(path, "POST")
+            self.assertEqual(status, 200)
+            self.assertEqual((imported["documents_added"], imported["passages_added"]), (0, 12))
+            self.assertEqual(imported["counts"]["verified"], 42)
+            self.assertEqual(self.request(path, "POST")[1]["passages_added"], 0)
+            expected = {"chinese": ([46], [53, 54]), "math": ([90, 90], [96]),
+                        "english": ([51, 51], [59, 60]), "science": ([121, 122], [127])}
+            for subject, groups in expected.items():
+                for term, pages in zip(("学业质量描述", "评价建议"), groups):
+                    query = urlencode({"subject": subject, "q": term})
+                    rows = self.request("/knowledge/search?" + query)[1]["results"]
+                    self.assertEqual(sorted(row["pdf_page"] for row in rows), pages, subject)
+                    for row in rows:
+                        self.assertEqual(int(row["print_page"]) + 7, row["pdf_page"])
+                        self.assertTrue(row["original_url"].endswith("#page=" + str(row["pdf_page"])))
+                        prior = subject == "english" and row["pdf_page"] == 59
+                        self.assertEqual(row["reviewed_at"], "2026-12-14" if prior else "2026-12-23")
+            query = urlencode({"subject": "science", "q": "控制变量的方法"})
+            item = self.request("/knowledge/search?" + query)[1]["results"][0]
+            self.assertEqual(item["grades"], ["三年级", "四年级"])
+            path = "/planning/paper-bridge"
+            plan = self.request(path, "POST")[1]
+            data = {**plan["data"], "grade": "五年级", "citations": [
+                {"passage_id": item["id"], "use": "assessment", "reason": "核对控制变量的实验设计。"}]}
+            self.assertEqual(self.request(path, "PUT", {"base_version": 1, "data": data})[0], 422)
+            data["grade"] = "四年级"
+            self.assertEqual(self.request(path, "PUT", {"base_version": 1, "data": data})[0], 200)
+            data["grade"] = "六年级"
+            self.assertEqual(self.request(path, "PUT", {"base_version": 2, "data": data})[0], 422)
+
+    def test_edited_goal_requires_review_of_the_saved_version(self):
+        from copy import deepcopy
+
+        url = "/planning/summer-quatrain"
+        with TemporaryDirectory(prefix="educraft-goal-review-") as folder, self.running(folder):
+            self.request("/account/setup", "POST", {"password": "test-lesson-review", "display_name": "教学核对"})
+            self.request("/knowledge/import-official", "POST")
+            start = self.request(url, "POST")[1]
+            data = deepcopy(start["data"])
+            data["alignments"][1]["criterion"] = "引用原句解释读法，允许不同理解。"
+            result = self.request(url, "PUT", {"base_version": 1, "data": data})[1]
+            self.assertEqual(result["evidence"]["pending_goals"], [1])
+            self.assertEqual(result["evidence"]["goal_checks"][0]["warnings"], [])
+            with self.browser.open(self.base + "/api" + url + "/export/html", timeout=8) as response:
+                self.assertIn("原文已核验，目标关联待复核", response.read().decode())
+            data["resources"] = "朗读卡"
+            self.assertEqual(self.request(url, "PUT", {"base_version": 2, "data": data, "confirm_goal": 1})[0], 409)
+            result = self.request(url, "PUT", {"base_version": 2, "data": data})[1]
+            self.assertEqual(result["evidence"]["pending_goals"], [1])
+            self.assertEqual(self.request(url, "PUT", {"base_version": 2, "data": data, "confirm_goal": 1})[0], 409)
+            self.assertEqual(self.request(url, "PUT", {"base_version": 3, "data": data, "confirm_goal": 0})[0], 409)
+            status, confirmed = self.request(url, "PUT", {"base_version": 3, "data": data, "confirm_goal": 1})
+            self.assertEqual(status, 200)
+            self.assertEqual(confirmed["version"], 4)
+            self.assertEqual(confirmed["evidence"]["goal_reviews"]["1"]["version"], 4)
+            with self.browser.open(self.base + "/api" + url + "/export/html", timeout=8) as response:
+                self.assertIn("目标关联复核记录　版本 4", response.read().decode())
+            self.assertEqual(confirmed["evidence"]["goal_checks"], start["evidence"]["goal_checks"])
+            self.assertEqual(self.request(url + "?version=3")[1]["evidence"]["pending_goals"], [1])
+            data["activities"][-1]["name"] = "调整后的活动"
+            changed = self.request(url, "PUT", {"base_version": 4, "data": data})[1]
+            self.assertEqual(changed["evidence"]["pending_goals"], [1])
+            self.assertNotIn("goal_reviews", changed["evidence"])
+            self.assertEqual(self.request(url, "PUT", {"base_version": 5, "data": data, "confirm_goal": 1})[0], 422)
+
+    def test_starter_keeps_teacher_sources_separate_from_template_refresh(self):
+        from urllib.parse import urlencode
+
+        url = "/planning/summer-quatrain"
+        with TemporaryDirectory(prefix="educraft-supplement-") as folder:
+            with self.running(folder):
+                self.request("/account/setup", "POST", {"password": "temporary-supplement", "display_name": "试用"})
+                for path in ("import-official", "catalog/import-references", "import-research"):
+                    self.assertEqual(self.request("/knowledge/" + path, "POST")[0], 200)
+                plan = self.request(url, "POST")[1]
+                self.assertEqual(plan["subject_id"], "chinese")
+                original = plan["evidence"]["references"]
+                query = urlencode({"q": "反馈的信息内容", "kind": "research", "stage": "primary"})
+                paper = self.request("/knowledge/search?" + query)[1]["results"][0]
+                book = "reference-renjiao-chinese-four-upper"
+                citation = {"passage_id": paper["id"], "use": "research", "reason": "核对反馈中给出的具体信息。"}
+                data = {**plan["data"], "textbook_ref": book, "citations": [citation]}
+                for bad in ({"grade": "三年级"}, {"subject": "math"},
+                            {"textbook": "回归样例", "volume": "下册", "unit": "测试单元", "textbook_confirmed": True},
+                            {"citations": [{**citation, "passage_id": original[0]["passage"]["id"], "use": "goals"}]}):
+                    self.assertEqual(self.request(url, "PUT", {"base_version": 1, "data": {**data, **bad}})[0], 422)
+                status, updated = self.request(url, "PUT", {"base_version": 1, "data": data})
+                self.assertEqual(status, 200)
+                self.assertEqual(updated["evidence"]["textbook"]["id"], book)
+                self.assertEqual(updated["evidence"]["references"][:-1], original)
+                extra = updated["evidence"]["references"][-1]
+                self.assertTrue(extra["supplement"])
+                self.assertFalse(extra["public_quote"])
+                self.assertEqual(updated["evidence"]["goal_checks"], plan["evidence"]["goal_checks"])
+                refreshed = self.request(url, "PUT", {"base_version": 2, "refresh_evidence": True, "data": data})[1]
+                self.assertEqual(refreshed, updated)
+                self.assertEqual(self.request(url + "?version=1")[1]["evidence"], plan["evidence"])
+            with self.running(folder):
+                self.assertEqual(self.request(url)[1], updated)
+                with self.browser.open(self.base + "/api" + url + "/export/html", timeout=8) as response:
+                    html = response.read().decode("utf-8")
+                for value in ("#page=17", "CC BY 4.0", "版次待核对", "人民教育出版社", citation["reason"]):
+                    self.assertIn(value, html)
+                status, removed = self.request(url, "PUT", {"base_version": 2, "data": plan["data"]})
+                self.assertEqual(status, 200)
+                self.assertNotIn("textbook", removed["evidence"])
+                self.assertEqual(removed["evidence"]["references"], original)
+                self.assertEqual(self.request(url + "?version=2")[1]["evidence"], updated["evidence"])
+
     def test_research_is_linkable_and_exports_page_and_license(self):
         from urllib.parse import urlencode
 
