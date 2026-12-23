@@ -264,6 +264,10 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(status, 201)
                 self.assertEqual({item["passage"]["pdf_page"] for item in start["evidence"]["references"]}, {63})
                 self.assertEqual(len(start["quality"]), 9)
+                self.assertEqual(next(item for item in start["quality"] if item["dimension"] == "依据完整性")["result"], "缺项")
+                self.assertEqual(len(start["data"]["alignments"]), 3)
+                self.assertEqual([check["references"] for check in start["evidence"]["goal_checks"]], [[0], [1], [2]])
+                self.assertTrue(all(not check["warnings"] for check in start["evidence"]["goal_checks"]))
                 _, reference = self.request(math + "/suggestions", "POST", {"section": "goals"})
                 self.assertEqual(reference["label"], "离线备课参考")
                 self.assertEqual(self.request(math + "/suggestions", "POST", {"section": "goals", "mode": "model"})[0], 422)
@@ -279,6 +283,8 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(saved["version"], 2)
                 self.assertEqual(next(item for item in saved["quality"] if item["dimension"] == "实际可实施性")["result"], "缺项")
+                self.assertIn("找不到对应活动", saved["evidence"]["goal_checks"][0]["warnings"][0])
+                self.assertEqual(next(item for item in saved["quality"] if item["dimension"] == "评价一致性")["result"], "缺项")
                 self.assertEqual(self.request(math, "PUT", {"base_version": 1, "data": data})[0], 409)
 
             with self.running(data_dir):
@@ -289,6 +295,7 @@ class LocalWorkshopTest(unittest.TestCase):
                     with ZipFile(BytesIO(response.read())) as document:
                         self.assertIn(b"#page=63", document.read("word/_rels/document.xml.rels"))
                         self.assertIn("保存版本 1".encode(), document.read("word/document.xml"))
+                        self.assertEqual(document.read("word/document.xml").count("目标依据".encode()), 3)
                 try:
                     pdf_font()
                 except ValueError:
@@ -297,6 +304,58 @@ class LocalWorkshopTest(unittest.TestCase):
                     reader = PdfReader(BytesIO(response.read()))
                     self.assertIn("保存版本 2", "\n".join(page.extract_text() for page in reader.pages))
                     self.assertTrue(any(page.get("/Annots") for page in reader.pages))
+
+    def test_each_starter_path_keeps_its_goals_tied_to_activities_and_sources(self):
+        pages = {
+            "summer-quatrain": [[16], [17]], "linear-equation": [[63], [63], [63]],
+            "directions": [[11], [11, 59]], "paper-bridge": [[12], [12]],
+            "neighborhood-map": [[11], [11, 11]],
+        }
+        with TemporaryDirectory(prefix="educraft-goals-") as folder, self.running(folder):
+            self.request("/account/setup", "POST", {"password": "goal-test-local", "display_name": "逐项核对"})
+            self.request("/knowledge/import-official", "POST")
+            self.request("/knowledge/import-official?pack=expanded", "POST")
+            for key, expected in pages.items():
+                url = "/planning/" + key
+                status, plan = self.request(url, "POST")
+                self.assertEqual(status, 201)
+                self.assertEqual(len(plan["paths"]), 2)
+                for path in plan["paths"]:
+                    with self.subTest(key=key, path=path):
+                        preview = self.request(url + "/paths/" + path)[1]
+                        data = {**plan["data"], "pathway": path, "activities": preview["activities"],
+                                "alignments": preview["alignments"]}
+                        code, plan = self.request(url, "PUT", {"base_version": plan["version"], "data": data})
+                        self.assertEqual(code, 200)
+                        checks = plan["evidence"]["goal_checks"]
+                        refs = plan["evidence"]["references"]
+                        self.assertEqual([[refs[i]["passage"]["pdf_page"] for i in row["references"]] for row in checks], expected)
+                        self.assertTrue(all(not row["warnings"] for row in checks))
+                        if key == "linear-equation":
+                            self.assertEqual([refs[c["references"][0]]["passage"]["section"][-2] for c in checks], ["1", "2", "8"])
+                        with self.browser.open(self.base + "/api" + url + "/export/html", timeout=5) as response:
+                            html = response.read().decode("utf-8").split("</ol>")[0]
+                        for row in plan["data"]["alignments"]:
+                            self.assertIn(row["activity"], html)
+                            self.assertIn(row["criterion"], html)
+                        self.assertEqual(html.count("目标依据"), sum(map(len, expected)))
+                old_data = {**plan["data"], "alignments": [{"activity": data["activities"][0]["name"]}]}
+                code, old = self.request(url, "PUT", {"base_version": plan["version"], "data": old_data})
+                self.assertEqual(code, 200)
+                self.assertIn("该目标暂无直接原文依据。", old["evidence"]["goal_checks"][0]["warnings"])
+                self.assertEqual(old["data"]["alignments"][0]["passage_ids"], [])
+                self.assertIsNone(old["goal_example"])
+                without = {**plan["data"], "alignments": []}
+                code, example = self.request(url, "PUT", {"base_version": old["version"], "data": without})
+                self.assertEqual(code, 200)
+                self.assertEqual(example["goal_example"]["rows"], preview["alignments"])
+                self.assertEqual(example["goal_example"]["checks"], checks)
+                self.assertFalse(example["evidence"]["goal_checks"])
+                self.assertEqual(self.request(url)[1], example)
+                with self.browser.open(self.base + "/api" + url + "/export/html", timeout=5) as response:
+                    markup = response.read().decode("utf-8")
+                self.assertNotIn("目标依据", markup)
+                self.assertIn("待补充对应关系", markup)
 
     def test_member_permissions_and_private_lessons(self):
         with TemporaryDirectory(prefix="educraft-members-") as data_dir:
@@ -521,7 +580,8 @@ class LocalWorkshopTest(unittest.TestCase):
                     {"passage_id": passage["id"], "use": "goals", "reason": "用等量关系理解列方程的步骤。"},
                 ], "school_system": "six-three", "activities": [{"name": "比较价签"}],
                     "alignments": [{"goal": "说明等量关系", "activity": "比较价签",
-                                    "task": "提交一张价签说明", "criterion": "指出两种数量及等量关系"}]}
+                                    "task": "提交一张价签说明", "criterion": "指出两种数量及等量关系",
+                                    "passage_ids": [passage["id"]]}]}
                 self.assertEqual(self.request(lesson, "PUT", {"base_version": 1, "data": {**data, "subject": "english"}})[0], 422)
                 self.assertEqual(self.request(lesson, "PUT", {
                     "base_version": 1, "data": {**data, "citations": [data["citations"][0]] * 2},
@@ -530,6 +590,7 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(stored["version"], 2)
                 self.assertEqual(stored["evidence"]["references"][0]["passage"]["pdf_page"], 63)
+                self.assertEqual(stored["evidence"]["goal_checks"], [{"references": [0], "warnings": []}])
                 self.assertEqual(len(stored["evidence"]["gaps"]), 3)
                 self.assertEqual(len(stored["evidence"]["layers"]), 8)
                 self.assertEqual(next(item for item in stored["evidence"]["layers"] if item["label"] == "教育理论")["status"], "缺少可用依据")
@@ -541,6 +602,7 @@ class LocalWorkshopTest(unittest.TestCase):
                 trust = {"classification": "disputed", "note": "回归测试暂停引用。", "basis_url": passage["document"]["url"]}
                 self.assertEqual(self.request(trust_path, "POST", trust)[0], 201)
                 self.assertEqual(self.request(lesson)[1]["evidence"]["references"][0]["status"], "needs_review")
+                self.assertTrue(self.request(lesson)[1]["evidence"]["goal_checks"][0]["warnings"])
                 self.assertEqual(self.request(f"/knowledge/search?{query}")[1]["results"], [])
                 self.assertEqual(self.request(trust_path, "POST", {**trust, "classification": "accepted"})[0], 201)
                 stored = self.request(lesson)[1]
@@ -555,8 +617,27 @@ class LocalWorkshopTest(unittest.TestCase):
                     html = response.read().decode("utf-8")
                 self.assertIn("#page=63", html)
                 self.assertIn("指出两种数量及等量关系", html)
+                self.assertIn("目标依据", html)
+                goal_detail = html.split("</ol>", 1)[0]
+                self.assertIn("用等量关系理解列方程的步骤。", goal_detail)
+                self.assertIn("印刷页 56", goal_detail)
+                self.assertIn(stored["evidence"]["references"][0]["passage"]["body"], goal_detail)
+                broken_row = {**data["alignments"][0], "passage_ids": [8000000]}
+                broken = {**data, "activities": data["activities"] * 2, "alignments": [broken_row],
+                          "questions": "仅供测试的模型问题", "suggestion_origins": {"questions": "ai"}}
+                code, changed = self.request(lesson, "PUT", {"base_version": 2, "data": broken})
+                self.assertEqual(code, 200)
+                check = changed["evidence"]["goal_checks"][0]
+                self.assertFalse(check["references"])
+                self.assertTrue(any("重名" in item for item in check["warnings"]))
+                self.assertTrue(any("不在本教案" in item for item in check["warnings"]))
+                with self.browser.open(self.base + "/api" + lesson + "/export/html", timeout=8) as response:
+                    markup = response.read().decode("utf-8")
+                    self.assertIn("AI 设计建议，尚无直接来源支持", markup)
+                    self.assertIn("该目标暂无直接原文依据", markup)
+                self.assertEqual(self.request(lesson + "?version=2")[1], {**stored, "current_version": 3})
                 self.assertEqual(self.request(lesson + "?version=1", "DELETE")[0], 409)
-                self.assertEqual(self.request(lesson + "?version=2", "DELETE")[0], 204)
+                self.assertEqual(self.request(lesson + "?version=3", "DELETE")[0], 204)
                 self.assertEqual(self.request(lesson + "?version=1")[0], 404)
 
     def test_research_is_linkable_and_exports_page_and_license(self):
