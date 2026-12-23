@@ -4,7 +4,7 @@ EduCraft 面向中国大陆小学、初中教师和师范生。在工作台可�
 
 EduCraft is an open-source lesson planner for Chinese primary and lower secondary schools. Teachers can search verified curriculum excerpts, link objectives to classroom tasks and assessment criteria, and export lesson plans with page references. The Windows workbench stores teaching materials locally.
 
-[下载 Windows 便携试用版](https://github.com/xj18169365358/EduCraft/releases/download/v0.7.0/EduCraft-v0.7.0-windows-portable-x64.zip) · [查看《夏日绝句》示例教案](docs/summer-example.pdf) · [试用反馈与核验任务](docs/testing.md)
+[下载 Windows 便携试用版](https://github.com/xj18169365358/EduCraft/releases/download/v0.8.0/EduCraft-v0.8.0-windows-portable-x64.zip) · [查看《夏日绝句》示例教案](docs/summer-example.pdf) · [试用反馈与核验任务](docs/testing.md)
 
 ## 先看一个例子
 
@@ -44,6 +44,7 @@ EduCraft is an open-source lesson planner for Chinese primary and lower secondar
 8. 点 **导入课堂反馈研究**，搜索「反馈的信息内容」，可阅读学术短摘录并打开出版方 PDF 第 1 页。自建教案中勾选 **搜索通用资料**，即可把摘录关联到 **教育理论**。作品导出保留原文位置和作者许可。
 9. 清空关键词，类别选 **教育政策**。起止日期都选 2021-07-24，点 **按日期搜索**，可查到“双减”意见第 4 至 8 项。政策效力仍按单独的人工审核记录展示。
 10. 在 **书目与案例** 点 **导入天宫课堂目录**，搜索「毛细效应」，点开第三课，核对授课人和发布日期，点 **打开原始出处** 查看官方报道。目录不含课程视频或正文。
+11. 在 **知识检索** 点 **导入学业质量与评价建议**，为四科课标补充 12 条已核验摘录。只导入首批和这批时，共有 8 份资料、42 条已核验摘录。搜「朗读语气」可打开语文课标 PDF 第 46 页，核对印刷页 39。
 
 首批官方包包含八份文件中的精选短摘录。未入库的正文不会出现在搜索结果中。单页识别使用 Windows 已安装的简体中文 OCR 组件，也可粘贴人工转录文字。教材目录和研究书目上的核对标记仅对应书目信息。
 
@@ -71,6 +72,13 @@ EduCraft is an open-source lesson planner for Chinese primary and lower secondar
 6. 配置模型并保存教案后，可从 **AI 建议** 生成两条待审路径，比较教师示范和学生探究的流程、用时及预期产出。点击采用才会替换当前教学过程。保留的设计理由会在教案中标明需教师复核。
 7. 具体教材解读需要核对手中的教材。在 **课例基本信息** 填写教材及版本、册次和单元，补上有权使用的节选，最后勾选核对确认并保存。在 **AI 建议** 里选本机模型并同意使用这些节选。改动教材信息或节选后需重新确认。
 8. 在 **编辑教案 → 目标与评价对应** 选课堂环节、写评价任务和达成判据。展开 **选择本目标的原文依据**，勾选已关联的摘录。活动改名、重名或摘录撤下时，到 **质量与依据** 查看哪些目标需要重连。规则无法判断所有教学解读是否恰当，请教师核对原文。
+
+### 怎样把第 46 页也加进《夏日绝句》
+
+1. 在知识检索完成第 11 步。打开四年级语文课例，若仍显示目标示例，先核对后采用。点 **编辑教案 → 关联原文 → 学业质量描述**，选择第二学段的摘录。
+2. 将关联环节选为 **课堂评价**，填写理由，例如「听学生如何用语气、语调表达理解」。点 **加入教案** 并保存。
+3. 返回 **目标与评价**，展开第二项的原文依据，保留第 17 页，再勾选第 46 页并保存。进入 **质量与依据**，确认两段原文是否支持这项设计。若有待复核提示，核对无误后点 **已对照原文，确认此项目标关联**。版本对比可查看这次复核。
+4. 需要研究依据时，可导入课堂反馈研究，在同一课例勾选 **搜索通用资料**，搜「反馈的信息内容」。元分析提供反馈研究的背景，离堂卡的效果要另行验证。关联教材书目后仍需对照实际教材核对版次。
 
 ## 教学工具
 
