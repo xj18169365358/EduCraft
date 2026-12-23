@@ -1,0 +1,177 @@
+{
+  "review_date": "2026-12-23",
+  "documents": [
+    {
+      "id": "chinese-2022",
+      "title": "义务教育语文课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "chinese",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625852228892.pdf",
+      "file_format": "pdf",
+      "page_count": 109,
+      "sha256": "3ef0ec8a30b5a950211202658df07d99f5427f750f8ba0c3cfda12736b7bd71a",
+      "effect_note": "课标正文以“六三”学制设定学段要求，“五四”学制请另对照 PDF 第14页的说明。",
+      "passages": [
+        {
+          "key": "quality-recital",
+          "section": "五、学业质量／（二）学业质量描述／第二学段（3～4年级）",
+          "stage": "primary",
+          "pdf_page": 46,
+          "print_page": "39",
+          "body": "乐于参与读书交流活动，能诵读学过的优秀诗文，尝试用不同的语气、语调表达自己的理解与感受。",
+          "keywords": "诗歌诵读 朗读语气 语调 古诗朗读 朗读评价 三年级 四年级"
+        },
+        {
+          "key": "quality-process",
+          "section": "六、课程实施／（二）评价建议／1. 过程性评价",
+          "stage": "all",
+          "pdf_page": 53,
+          "print_page": "46",
+          "body": "过程性评价重点考察学生在语文学习过程中表现出来的学习态度、参与程度和核心素养的发展水平，应依据各学段的学习内容和学业质量要求，广泛收集课堂关键表现、典型作业和阶段性测试等数据，体现多元主体、多种方式的特点。",
+          "keywords": "评价证据 课堂表现 典型作业"
+        },
+        {
+          "key": "quality-feedback",
+          "section": "六、课程实施／（二）评价建议／1. 过程性评价／（1）过程性评价原则",
+          "stage": "all",
+          "pdf_page": 54,
+          "print_page": "47",
+          "body": "过程性评价应有助于教与学的及时改进。",
+          "keywords": "课堂反馈 评价改进 及时反馈"
+        }
+      ]
+    },
+    {
+      "id": "math-2022",
+      "title": "义务教育数学课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "math",
+      "region": "national",
+      "edition": "2022年版（发布页标注2022年5月9日以此为准）",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625858986255.pdf",
+      "file_format": "pdf",
+      "page_count": 189,
+      "sha256": "1183b95c58a65eaac4c456f2d2b329bbe42f65a6482993edb537e3eaf8baa144",
+      "effect_note": "文件依据中国政府网发布通知附件选取。后续修订情况待复核。",
+      "passages": [
+        {
+          "key": "quality-explain",
+          "section": "五、学业质量／（二）学业质量描述／第四学段（7～9年级）",
+          "stage": "middle",
+          "pdf_page": 90,
+          "print_page": "83",
+          "body": "能够在解决问题的过程中选择合适的方法进行评估，并对结果的实际意义作出解释。",
+          "keywords": "解的合理性 检验方程 解释结果 数学建模"
+        },
+        {
+          "key": "quality-compare",
+          "section": "五、学业质量／（二）学业质量描述／第四学段（7～9年级）",
+          "stage": "middle",
+          "pdf_page": 90,
+          "print_page": "83",
+          "body": "能够知道解决问题方法的多样性，具备一定的应用意识和模型意识，初步会用数学语言表达与交流。",
+          "keywords": "多种解法 一题多解 数学表达"
+        },
+        {
+          "key": "quality-tools",
+          "section": "六、课程实施／（二）评价建议／1. 教学评价／（1）评价方式丰富",
+          "stage": "all",
+          "pdf_page": 96,
+          "print_page": "89",
+          "body": "评价方式应包括书面测验、口头测验、活动报告、课堂观察、课后访谈、课内外作业、成长记录等，可以采用线上线下相结合的方式。",
+          "keywords": "数学评价 评价工具 评价方式"
+        }
+      ]
+    },
+    {
+      "id": "english-2022",
+      "title": "义务教育英语课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "english",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625865933831.pdf",
+      "file_format": "pdf",
+      "page_count": 201,
+      "sha256": "59ec3971e0dbd6ca487c4e4972cbc80effaf2fd62418d07e5f62c6698fa222fb",
+      "effect_note": "文件依据中国政府网发布通知附件选取。后续修订情况待复核。",
+      "passages": [
+        {
+          "key": "quality-listen",
+          "section": "五、学业质量／（二）学业质量描述／表23 二级（5～6年级）第2-3项",
+          "stage": "primary",
+          "pdf_page": 51,
+          "print_page": "44",
+          "body": "在听或看简单的音视频材料时，能获取有关人物、时间、地点、事件等基本信息。",
+          "keywords": "英语听力 问路 地点 五年级 六年级"
+        },
+        {
+          "key": "quality-dialogue",
+          "section": "五、学业质量／（二）学业质量描述／表23 二级（5～6年级）第2-8项",
+          "stage": "primary",
+          "pdf_page": 51,
+          "print_page": "44",
+          "body": "能围绕相关主题与他人交流，表达自己的情感、态度和观点，基本达到交际的目的。",
+          "keywords": "英语口语 主题交流 交际任务 五年级 六年级"
+        },
+        {
+          "key": "quality-alignment",
+          "section": "六、课程实施／（二）评价建议／1. 教学评价／（2）教学评价的基本原则",
+          "stage": "all",
+          "pdf_page": 60,
+          "print_page": "53",
+          "body": "评价目标和评价方式应与课程目标保持一致，评价结果应为后续教学决策提供依据。",
+          "keywords": "教评一致 教学评一体化 评价目标"
+        }
+      ]
+    },
+    {
+      "id": "science-2022",
+      "title": "义务教育科学课程标准（2022年版）",
+      "organization": "教育部",
+      "kind": "curriculum",
+      "subject": "science",
+      "region": "national",
+      "edition": "2022年版",
+      "url": "https://www.gov.cn/zhengce/zhengceku/2022-04/21/P020231110625878910829.pdf",
+      "file_format": "pdf",
+      "page_count": 193,
+      "sha256": "630b2fb082aed2f0b6aaff1cd30cdea530c41459ee0ffd5847e3e07b7324546f",
+      "effect_note": "文件依据中国政府网发布通知附件选取。后续修订情况待复核。",
+      "passages": [
+        {
+          "key": "quality-control",
+          "section": "五、学业质量／（二）学业质量描述／3～4年级",
+          "stage": "primary",
+          "pdf_page": 121,
+          "print_page": "114",
+          "body": "能利用控制变量的方法设计简单的实验。",
+          "keywords": "纸桥 对比实验 控制变量 三年级 四年级"
+        },
+        {
+          "key": "quality-design",
+          "section": "五、学业质量／（二）学业质量描述／5～6年级",
+          "stage": "primary",
+          "pdf_page": 122,
+          "print_page": "115",
+          "body": "能根据设计要求改进模型的设计和制作。",
+          "keywords": "改进纸桥 工程设计 模型改进 五年级 六年级"
+        },
+        {
+          "key": "quality-assess",
+          "section": "六、课程实施／（二）评价建议",
+          "stage": "all",
+          "pdf_page": 127,
+          "print_page": "120",
+          "body": "以课程目标和学业质量标准为依据，构建素养导向的综合评价体系，发挥评价与考试的导向功能、诊断功能和教学改进功能。",
+          "keywords": "综合评价 科学评价 评价功能"
+        }
+      ]
+    }
+  ]
+}

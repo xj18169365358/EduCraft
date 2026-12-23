@@ -2,6 +2,7 @@
   "summer-quatrain": {
     "title": "《夏日绝句》",
     "subject": "小学语文",
+    "subject_id": "chinese",
     "grades": ["三年级", "四年级"],
     "scope": "六三学制第二学段（3～4年级）",
     "paths": {
@@ -38,6 +39,7 @@
   "linear-equation": {
     "title": "一元一次方程｜从等量关系到检验",
     "subject": "初中数学",
+    "subject_id": "math",
     "grades": ["七年级", "八年级", "九年级"],
     "scope": "义务教育数学课程标准初中部分",
     "references": {
@@ -79,6 +81,7 @@
   "directions": {
     "title": "英语问路｜两张地图找地点",
     "subject": "小学英语",
+    "subject_id": "english",
     "grades": ["五年级", "六年级"],
     "scope": "小学英语情境交际设计示例",
     "references": {
@@ -116,6 +119,7 @@
   "neighborhood-map": {
     "title": "社区步行图｜为不同人选择路线",
     "subject": "初中地理",
+    "subject_id": "geography",
     "grades": ["七年级", "八年级"],
     "scope": "初中地理综合思维与人地协调观课例",
     "references": {
@@ -153,6 +157,7 @@
   "paper-bridge": {
     "title": "纸桥｜比较形状与承重",
     "subject": "小学科学",
+    "subject_id": "science",
     "grades": ["四年级", "五年级", "六年级"],
     "scope": "小学科学探究设计示例",
     "references": {
