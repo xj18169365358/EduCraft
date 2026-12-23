@@ -19,6 +19,7 @@ export type KnowledgeDocument = {
 }
 
 export type Passage = {
+  grades?: string[];
   id: number; section: string; stage: keyof typeof stages; body: string; pdf_page: number | null;
   print_page: string | null; anchor: string | null; review_status: 'pending' | 'verified';
   reviewed_at: string | null; reviewed_by: string | null; original_url: string;

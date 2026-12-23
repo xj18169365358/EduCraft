@@ -70,6 +70,7 @@ async function load() {
 const packs = {
   first: { url: '/knowledge/import-official', title: '首批官方资料' },
   expanded: { url: '/knowledge/import-official?pack=expanded', title: '地理扩展课标' },
+  quality: { url: '/knowledge/import-official?pack=quality', title: '学业质量与评价建议' },
   research: { url: '/knowledge/import-research', title: '课堂反馈研究摘录' },
 } as const
 
@@ -80,9 +81,11 @@ async function importPack(key: keyof typeof packs = 'first') {
   try {
     const pack = packs[key]
     const summary = await api<ImportResult>(pack.url, { method: 'POST' })
-    notice.value = summary.documents_added || summary.passages_added
+    notice.value = summary.documents_added
       ? `已导入 ${summary.documents_added} 份资料、${summary.passages_added} 条已核验摘录。`
-      : `${pack.title}已在库中。`
+      : summary.passages_added
+        ? `已为现有资料补充 ${summary.passages_added} 条已核验摘录。`
+        : `${pack.title}已在库中。`
     await load()
   } catch (cause) {
     importError.value = errorMessage(cause)
@@ -155,6 +158,7 @@ onUnmounted(() => {
       <nav aria-label="知识库视图">
         <a href="#/knowledge" :aria-current="!showDocuments ? 'page' : undefined">搜索摘录</a>
         <a href="#/knowledge/documents" :aria-current="showDocuments ? 'page' : undefined">已入库资料</a>
+        <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importPack('quality')">导入学业质量与评价建议</button>
         <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importPack('expanded')">导入地理扩展课标</button>
         <button v-if="canReview" class="text-button" type="button" :disabled="importing" @click="importPack('research')">导入课堂反馈研究</button>
       </nav>

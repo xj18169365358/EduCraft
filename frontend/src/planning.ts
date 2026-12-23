@@ -30,16 +30,20 @@ export type PlanData = Record<Section, string> & {
 }
 export type QualityFinding = { dimension: string; result: '通过' | '复核' | '缺项'; issue: string; reason: string; suggestion: string }
 export type PlanReference = {
+  supplement?: boolean;
   use: string; reason: string; document: KnowledgeDocument; passage: Passage;
   status: 'verified' | 'needs_review' | 'changed' | 'unavailable'; access: string;
   policy_classification?: PolicyReview['classification'] | null;
   trust_classification?: TrustReview['classification'] | null; trust_note?: string;
 }
 export type PlanView = {
+  subject_id: PlanSubject;
   key: PlanKey; subject: string; scope: string; grades: string[]; paths: Record<string, string>; saved_at: string; custom: boolean;
   version: number; current_version: number; data: PlanData;
   goal_example: { rows: GoalAlignment[]; checks: { references: number[]; warnings: string[] }[] } | null;
   evidence: { chain_version: number | null; references: PlanReference[]; gaps: string[]; textbook?: KnowledgeDocument;
+    pending_goals?: number[];
+    goal_reviews?: Record<string, { version: number; at: string }>;
     goal_checks: { references: number[]; warnings: string[] }[];
     material_original?: { id: string; name: string; available: boolean };
     layers: { label: string; note: string; references: number[]; status: '有原文关联' | '教师记录待复核' | '缺少可用依据'; action: string }[];

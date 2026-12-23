@@ -14,6 +14,12 @@ const props = defineProps<{ planKey: PlanKey; queryString: string }>()
 const query = new URLSearchParams(props.queryString)
 const initialGoal = Number(query.get('goal')) || 1
 const goalSection = ref<HTMLElement>()
+const quickSections = { goals: '目标与评价', class: '学情', design: '教学设计', process: '教学过程', sources: '关联原文' }
+function jumpToSection(name: string) {
+  const heading = document.getElementById('plan-' + name)
+  heading?.focus({ preventScroll: true })
+  heading?.scrollIntoView({ block: 'start' })
+}
 const url = `/planning/${props.planKey}`
 const saved = ref<PlanView>()
 const draft = ref<PlanData>()
@@ -37,7 +43,7 @@ const goalSources = computed(() => {
   const seen = new Set<number>()
   return (plan?.evidence.references ?? []).filter(ref => {
     const id = ref.passage.id
-    if (seen.has(id) || (plan?.custom && !selected.has(id))) return false
+    if (seen.has(id) || ((plan?.custom || ref.supplement) && !selected.has(id))) return false
     seen.add(id)
     return true
   })
@@ -88,7 +94,21 @@ const comparison = ref<PlanView>()
 const textbooks = ref<KnowledgeDocument[]>([])
 const bookError = ref('')
 let bookLookup: AbortController | undefined
-const differences = computed(() => comparison.value && saved.value ? comparePlan(comparison.value.data, saved.value.data) : [])
+function reviewSummary(plan: PlanView) {
+  return plan.data.alignments.map((_, i) => {
+    const record = plan.evidence.goal_reviews?.[i]
+    if (record) return `第 ${i + 1} 项 · 版本 ${record.version} · ${formatDate(record.at)} 已复核`
+    return plan.evidence.pending_goals?.includes(i) ? `第 ${i + 1} 项待重新核对` : ''
+  }).filter(Boolean).join('\n')
+}
+const differences = computed(() => {
+  if (!comparison.value || !saved.value) return []
+  const changes = comparePlan(comparison.value.data, saved.value.data)
+  const before = reviewSummary(comparison.value)
+  const after = reviewSummary(saved.value)
+  if (before !== after) changes.push({ label: '目标关联复核记录', before, after })
+  return changes
+})
 const controller = new AbortController()
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -108,7 +128,8 @@ async function load() {
       if (section && target) {
         target.querySelector('summary')?.focus({ preventScroll: true })
         const height = target.getBoundingClientRect().bottom - section.getBoundingClientRect().top
-        ;(height <= window.innerHeight ? section : target).scrollIntoView({ block: 'start' })
+        const destination = height <= window.innerHeight ? section : target
+        destination.scrollIntoView({ block: 'start' })
       }
     }
   } catch (cause) {
@@ -118,8 +139,8 @@ async function load() {
   }
 }
 
-async function save(automatic = false) {
-  if (!saved.value || !draft.value || saving.value || (!dirty.value && !refreshEvidence.value)) return
+async function save(automatic = false, confirmGoal?: number) {
+  if (!saved.value || !draft.value || saving.value || (!dirty.value && !refreshEvidence.value && confirmGoal === undefined)) return
   clearTimeout(timer)
   const attempt = JSON.stringify(draft.value)
   saving.value = true
@@ -127,7 +148,7 @@ async function save(automatic = false) {
   note.value = ''
   try {
     const update = await api<PlanView>(url, { method: 'PUT', body: JSON.stringify({
-      base_version: saved.value.version, data: JSON.parse(attempt), refresh_evidence: refreshEvidence.value,
+      base_version: saved.value.version, data: JSON.parse(attempt), refresh_evidence: refreshEvidence.value, confirm_goal: confirmGoal,
     }), signal: controller.signal })
     saved.value = update
     if (JSON.stringify(draft.value) === attempt) draft.value = clone(update.data)
@@ -148,7 +169,7 @@ function queueSave() {
 
 watch(draft, queueSave, { deep: true })
 watch(autoSave, queueSave)
-watch(() => [draft.value?.grade, draft.value?.subject], async ([grade, subject]) => {
+watch(() => [draft.value?.grade, draft.value?.subject ?? saved.value?.subject_id], async ([grade, subject]) => {
   bookLookup?.abort()
   textbooks.value = []
   bookError.value = ''
@@ -390,11 +411,14 @@ onUnmounted(() => {
       <p role="status">{{ saving ? '正在保存…' : dirty ? '有修改待保存' : note || `已保存 · 版本 ${saved.version}` }}</p>
       <label><input v-model="autoSave" type="checkbox"> 自动保存</label>
     </div>
-    <nav class="plan-tabs" aria-label="备课视图">
+    <nav id="plan-top" class="plan-tabs" aria-label="备课视图" tabindex="-1">
       <button v-for="(label, view) in ({ draft: '编辑教案', quality: '质量与依据', history: '版本对比' } as const)" :key="view" type="button" :aria-pressed="panel === view" @click="openPanel(view)">{{ label }}</button>
     </nav>
 
     <div v-if="panel === 'draft'" class="plan-stack">
+      <nav aria-label="跳转到教案段落" class="plan-jumps">
+        <button v-for="(label, name) of quickSections" :key="name" type="button" @click="jumpToSection(name)">{{ label }}</button>
+      </nav>
       <section class="panel chain-card">
         <h2>课例基本信息</h2>
         <div class="form-grid plan-fields">
@@ -408,7 +432,7 @@ onUnmounted(() => {
           <label class="field">课型<input v-model="draft.lesson_type" maxlength="200"></label>
           <label class="field">授课对象<input v-model="draft.audience" placeholder="例如：四年级一个班" maxlength="200"></label>
           <label class="field">教材及版本<input v-model="draft.textbook" maxlength="200" placeholder="填写实际书名、出版社和版次" @input="draft.textbook_confirmed = false"></label>
-          <label v-if="saved.custom" class="field full-width">关联教材目录
+          <label class="field full-width">关联教材目录
             <select v-model="draft.textbook_ref" @change="draft.textbook_confirmed = false">
               <option :value="null">暂无关联</option>
               <option v-if="draft.textbook_ref && !textbooks.some(item => item.id === draft?.textbook_ref)" :value="draft.textbook_ref">当前目录条目待核对</option>
@@ -452,7 +476,7 @@ onUnmounted(() => {
       </section>
 
       <section class="panel chain-card">
-        <h2>目标与评价对应</h2>
+        <h2 id="plan-goals" tabindex="-1">目标与评价对应</h2>
         <p class="muted">每个目标对应一项活动、一个评价任务和具体判据。任务与判据由教师设计，需结合实际学情核对。</p>
         <template v-if="draft.pathway && !draft.alignments.length">
           <button type="button" class="button secondary" :disabled="working" @click="previewCurrentGoals">预览本路径的目标对应示例</button>
@@ -490,7 +514,7 @@ onUnmounted(() => {
       </section>
 
       <section class="panel chain-card">
-        <h2>班级真实学情</h2>
+        <h2 id="plan-class" tabindex="-1">班级真实学情</h2>
         <p class="muted">填写班级整体观察，使用匿名描述。</p>
         <div class="form-grid plan-fields">
           <label class="field">已有知识<textarea v-model="draft.prior_knowledge" rows="2" maxlength="1600"></textarea></label>
@@ -500,7 +524,7 @@ onUnmounted(() => {
       </section>
 
       <section class="panel chain-card">
-        <h2>教学设计</h2>
+        <h2 id="plan-design" tabindex="-1">教学设计</h2>
         <div class="form-grid plan-fields">
           <label v-for="(label, field) in planSections" :key="field" class="field full-width">{{ label }}<textarea v-model="draft[field]" rows="2" maxlength="1600"></textarea><span v-if="draft.suggestion_origins[field] === 'ai'" class="optional">{{ field === 'textbook_analysis' && !draft.textbook_confirmed ? '已有 AI 草稿。请重新核对实际教材后复核这段内容。' : '含 AI 辅助草稿，需教师复核' }}</span></label>
         </div>
@@ -514,7 +538,7 @@ onUnmounted(() => {
         <div v-if="modelMode" class="plan-preview">
           <p v-if="provider === 'disabled'">先在<a href="#/settings">模型设置</a>中选择模型。</p>
           <template v-else>
-            <p>{{ saved.custom ? '默认使用学科、年级及关联的已核验公开摘录。' : '默认使用示例课题及已核验的公开课标摘录。' }}</p>
+            <p>{{ saved.custom ? '默认使用学科、年级及关联的已核验公开摘录。' : '默认使用示例课题及已核验的公开官方摘录。' }}</p>
             <label v-if="second !== 'disabled'" class="plan-cloud"><input v-model="collaborate" type="checkbox" @change="cloud = false; localContext = false"> 交由第二模型复核</label>
             <label v-if="!cloudCall" class="plan-cloud"><input v-model="localContext" type="checkbox"> 在本机模型中加入已保存的教材节选、匿名整体学情和备课目标</label>
             <template v-if="provider !== 'ollama'">
@@ -545,7 +569,7 @@ onUnmounted(() => {
       </section>
 
       <section class="panel chain-card">
-        <h2>教学过程</h2>
+        <h2 id="plan-process" tabindex="-1">教学过程</h2>
         <div v-if="generatedPaths" class="plan-preview">
           <h3 ref="pathHeading" tabindex="-1">{{ generatedPaths.label }}</h3>
           <p>先比较在本班的实施条件。采用路径会替换当前教学过程，历史版本仍可查看。</p>
@@ -591,14 +615,17 @@ onUnmounted(() => {
         <button v-if="draft.activities.length < 12" class="button secondary" type="button" @click="draft.activities.push({name:'',minutes:5,teacher:'',learner:'',outcome:'',risk:''})">添加课堂环节</button>
       </section>
 
-      <PlanEvidencePicker v-if="saved.custom" :choices="draft.citations" :references="saved.evidence.references"
-        :subject="draft.subject" :grade="draft.grade" :school-system="draft.school_system" :region="draft.region" :region-name="draft.region_name"
+      <PlanEvidencePicker :choices="draft.citations" :references="saved.evidence.references" :starter="!saved.custom"
+        :subject="draft.subject ?? saved.subject_id" :grade="draft.grade" :school-system="draft.school_system" :region="draft.region" :region-name="draft.region_name"
         @add="draft.citations.push($event)" @remove="draft.citations.splice($event, 1)" />
 
       <section class="panel chain-card">
         <label class="field">教师自定义检查要求<textarea v-model="draft.teacher_check" rows="2" maxlength="200"></textarea></label>
       </section>
-      <footer class="form-actions"><button class="button primary" type="button" :disabled="saving || !dirty" @click="save()">保存教案</button></footer>
+      <footer class="form-actions">
+        <button type="button" class="text-button" @click="jumpToSection('top')">返回备课视图</button>
+        <button class="button primary" type="button" :disabled="saving || !dirty" @click="save()">保存教案</button>
+      </footer>
     </div>
 
     <div v-else-if="panel === 'quality'" class="plan-stack">
@@ -622,6 +649,9 @@ onUnmounted(() => {
             <p>{{ ref.reason }}</p>
             <p v-if="ref.status !== 'verified'" class="citation-warning">{{ teachingStatus[ref.status] }}</p>
           </KnowledgeCitation>
+          <p v-if="saved.evidence.goal_reviews?.[i]" class="muted">目标关联复核记录 · 版本 {{ saved.evidence.goal_reviews[i].version }} · {{ formatDate(saved.evidence.goal_reviews[i].at) }}</p>
+          <button v-if="saved.evidence.pending_goals?.includes(i) && warnings.length === 1" type="button"
+            class="button secondary" :disabled="working || dirty || saving" @click="save(false, i)">已对照原文，确认此项目标关联</button>
         </details>
       </section>
       <div class="quality-grid">
@@ -639,7 +669,9 @@ onUnmounted(() => {
           <p class="muted">{{ layer.action }}</p>
           <ul v-if="layer.references.length">
             <li v-for="index in layer.references" :key="index">
-              <a :href="saved.evidence.references[index]?.passage.original_url" target="_blank" rel="noopener noreferrer">{{ saved.evidence.references[index]?.passage.section }}</a>
+                <a :href="saved.evidence.references[index]?.passage.original_url" target="_blank" rel="noopener noreferrer">{{ saved.evidence.references[index]?.passage.section }}</a>
+                <p>{{ saved.evidence.references[index]?.reason }}</p>
+                <span v-if="saved.evidence.references[index]?.status !== 'verified'" class="citation-warning">原文关联待复核</span>
             </li>
           </ul>
         </details>
@@ -649,6 +681,7 @@ onUnmounted(() => {
       <details v-for="(ref, index) in saved.evidence.references" :key="index" class="chain-citation panel plan-reference">
         <summary>{{ ref.use }} · {{ ref.passage.pdf_page ? `PDF 第 ${ref.passage.pdf_page} 页` : '条款' }} <span class="status" :class="{pending:ref.status !== 'verified'}">{{ ref.status === 'verified' && ref.document.kind !== 'curriculum' ? '原文关联已核对' : teachingStatus[ref.status] }}</span></summary>
         <KnowledgeCitation :passage="ref.passage" :document="ref.document" :source-changed="ref.status === 'changed'">
+          <p v-if="ref.supplement" class="muted">教师补充关联</p>
           <p>{{ ref.reason }}</p>
           <p v-if="ref.policy_classification" class="muted">政策效力 · {{ policyStatuses[ref.policy_classification] }}</p>
           <p v-if="ref.trust_classification && ref.trust_classification !== 'accepted'" class="citation-warning">{{ trustStatuses[ref.trust_classification] }} · {{ ref.trust_note }}</p>
