@@ -17,10 +17,56 @@ from educraft.knowledge import import_official
 from educraft.models import Account, ModelReviewer, ModelSettings
 from educraft.planning import ChainError, NewPlan, create_custom_plan, plan_version
 from educraft.planning_api import SuggestionInput, suggestion
-from educraft.planning_suggestions import draft_paths
+from educraft.planning_suggestions import draft_paths, grounded_reading, suggestion_context
 
 
 class CollaborationTest(unittest.TestCase):
+    def test_textbook_reading_rejects_fabricated_words_and_unstructured_plans(self):
+        excerpt = "荷叶轻轻碰了碰。"
+        data = {"原文词句": "碰了碰", "教材解读": "叠词使动作显得轻微。", "可能的误解": "可能忽视动作的轻重。", "追问": "如果改成撞击，声音会有什么不同？"}
+        self.assertIn("「碰了碰」", grounded_reading(json.dumps(data), excerpt))
+        with self.assertRaisesRegex(ChainError, "词句"):
+            grounded_reading(json.dumps({**data, "原文词句": "撞了撞"}), excerpt)
+        with self.assertRaisesRegex(ChainError, "重复"):
+            grounded_reading(json.dumps({**data, "追问": excerpt}), excerpt)
+        with self.assertRaisesRegex(ChainError, "教材解读"):
+            grounded_reading("教学目标及课前准备", excerpt)
+
+    def test_textbook_analysis_requires_edition_confirmation_and_local_material_permission(self):
+        with TemporaryDirectory() as folder:
+            engine = make_engine(Path(folder))
+            try:
+                migrate(engine)
+                with Session(engine, expire_on_commit=False) as db:
+                    db.add(Account(id=1, login_name="owner", display_name="教材核对", role="admin", password_hash="unused"))
+                    db.flush()
+                    db.add(ModelSettings(account_id=1, provider="ollama", model="fixture"))
+                    db.commit()
+                    plan = create_custom_plan(db, 1, NewPlan(title="解释诗句", subject="chinese", grade="四年级"))
+                    key = plan.template_key
+                    request = SuggestionInput(section="textbook_analysis", mode="model", include_local_context=True)
+                    with patch("educraft.planning_api.model_suggestion", return_value="围绕已提供的短节选设计比较任务。") as model:
+                        with self.assertRaisesRegex(HTTPException, "核对教材版本"):
+                            suggestion(key, request, 1, db)
+                        self.assertEqual(model.call_count, 0)
+                        saved = plan_version(db, plan)
+                        unconfirmed = suggestion_context(key, "goals", [], {**saved.data, "textbook": "未经核对的一版"}, True)
+                        self.assertNotIn("实际教材", unconfirmed["teacher_material"])
+                        saved.data = {**saved.data, "textbook": "测试教材 2026 版", "volume": "上册", "unit": "第二单元",
+                                      "textbook_confirmed": True, "material_excerpt": "诗句证据的原创验收节选。"}
+                        db.commit()
+                        with self.assertRaisesRegex(HTTPException, "本机模型"):
+                            suggestion(key, request.model_copy(update={"include_local_context": False}), 1, db)
+                        with self.assertRaisesRegex(HTTPException, "其他窗口") as conflict:
+                            suggestion(key, request.model_copy(update={"base_version": saved.number + 1}), 1, db)
+                        self.assertEqual(conflict.exception.status_code, 409)
+                        model.assert_not_called()
+                        result = suggestion(key, request, 1, db)
+                        self.assertEqual(result["origin"], "ai")
+                        self.assertEqual(model.call_args.args[3]["teacher_material"]["实际教材"], "测试教材 2026 版")
+            finally:
+                engine.dispose()
+
     def test_generated_paths_validate_structure_and_class_minutes(self):
         step = {"name": "核对诗句", "teacher": "提供任务", "learner": "朗读和解释",
                 "outcome": "有证据的口头解释", "risk": "提供句式支架", "minutes": 20}

@@ -15,6 +15,7 @@ import unittest
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 from uuid import uuid4
+from unittest.mock import patch
 from zipfile import ZipFile
 
 
@@ -70,6 +71,24 @@ class LocalWorkshopTest(unittest.TestCase):
                     else:
                         process.terminate()
                 process.wait(timeout=8)
+
+    def test_repeat_launch_opens_only_the_default_workbench(self):
+        from scripts import start
+
+        with TemporaryDirectory(prefix="educraft-launch-") as folder:
+            workspace = Path(folder) / "EduCraft"
+            with patch.dict(os.environ, LOCALAPPDATA=folder), self.running(str(workspace)), patch.object(
+                start.webbrowser, "open", return_value=True,
+            ) as launch, patch.object(sys, "argv", ["start.py", "--port", str(self.port)]):
+                self.assertTrue(start.workbench_ready(self.port, default_only=True))
+                self.assertEqual(start.main(), 0)
+                launch.assert_called_once_with(self.base)
+                with patch.object(sys, "argv", [*sys.argv, "--no-browser"]), self.assertRaises(RuntimeError):
+                    start.main()
+                launch.assert_called_once()
+            with self.running(folder):
+                self.assertTrue(start.workbench_ready(self.port))
+                self.assertFalse(start.workbench_ready(self.port, default_only=True))
 
     def test_source_and_settings_survive_restart(self):
         path = f"/sources/{uuid4()}"
@@ -136,6 +155,14 @@ class LocalWorkshopTest(unittest.TestCase):
                 self.assertEqual(original[0]["print_page"], "10")
                 policy = self.request(f"/knowledge/search?q={quote('作业 总量')}&kind=policy")[1]["results"][0]
                 self.assertIn("第5项", policy["section"])
+                period = "/knowledge/search?kind=policy&published_from=2022-04-21&published_to=2022-04-21"
+                same_day = self.request(period)[1]["results"]
+                self.assertEqual({r["document"]["id"] for r in same_day}, {"course-notice-2022"})
+                self.assertEqual(self.request(period + "&region=beijing")[1]["results"], [])
+                related = self.request("/knowledge/search?method=related&published_to=2021-07-24&q=" + quote("作业时长"))
+                self.assertEqual({r["document"]["id"] for r in related[1]["results"]}, {"double-reduction-2021"})
+                self.assertEqual(self.request("/knowledge/search?published_from=2022-04-22&published_to=2022-04-21")[0], 422)
+                self.assertEqual(self.request("/knowledge/search?published_to=2022-02-30")[0], 422)
                 self.assertTrue(unquote(policy["original_url"]).endswith("#UCAP-CONTENT:~:text=分类明确作业总量。"))
                 self.assertEqual(self.request(document + "/passages", "POST", {**local_excerpt, "pdf_page": 110})[0], 422)
 
@@ -380,11 +407,22 @@ class LocalWorkshopTest(unittest.TestCase):
                 })[0], 201)
                 self.assertEqual(self.request(base + "/import-references", "POST")[1]["added"], 3)
                 self.assertEqual(self.request(base + "/import-references", "POST")[1]["added"], 0)
+                self.assertEqual(self.request(base + "/import-cases", "POST"), (200, {"added": 4}))
+                self.assertEqual(self.request(base + "/import-cases", "POST"), (200, {"added": 0}))
+                matches = self.request(base + "?" + urlencode({"q": "毛细效应 刘洋", "kind": "case"}))[1]["documents"]
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0]["source_profile"]["reported_date"], "2022-10-12")
+                self.assertEqual(matches[0]["source_profile"]["origin"], "official")
+                self.assertFalse(matches[0]["source_profile"]["excerpt_permission"])
+                self.assertTrue(matches[0]["url"].endswith("t20221013_51024.html"))
+                self.assertEqual(self.request("/knowledge/search?kind=case")[1]["results"], [])
                 doi = "10.1080/0969595980050102"
                 _, bibliography = self.request(base + "?" + urlencode({"q": doi, "kind": "research"}))
                 self.assertEqual(bibliography["documents"][0]["source_profile"]["identifier"], doi)
                 self.assertEqual(self.request("/knowledge/search?kind=research")[1]["results"], [])
                 passage = {"section": "本地测试", "body": "合规测试节选", "stage": "primary"}
+                case = "/knowledge/documents/" + matches[0]["id"]
+                self.assertEqual(self.request(case + "/passages", "POST", passage)[0], 422)
                 report_reference = "/knowledge/documents/" + bibliography["documents"][0]["id"]
                 self.assertEqual(self.request(report_reference + "/passages", "POST", passage)[0], 422)
                 candidate = {"kind": "textbook", "origin": "publisher", "title": "测试教材",
