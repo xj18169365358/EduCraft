@@ -18,6 +18,7 @@ export type Activity = { name: string; minutes: number; teacher: string; learner
 export type GoalAlignment = { goal: string; activity: string; task: string; criterion: string }
 export type PlanData = Record<Section, string> & {
   title: string; grade: string; lesson_type: string; duration: number; textbook: string; volume: string; unit: string;
+  textbook_confirmed: boolean;
   audience: string; material_excerpt: string; prior_knowledge: string; learning_experience: string;
   material_file: string | null;
   observed_difficulties: string; teacher_check: string; pathway: string; activity_origin: '' | 'ai';
@@ -60,7 +61,7 @@ export const pathLabels: Record<string, string> = {
 export function comparePlan(base: PlanData, current: PlanData) {
   const labels: Partial<Record<keyof PlanData, string>> = {
     ...planSections, title: '课题', grade: '年级', lesson_type: '课型', duration: '时长', textbook: '教材版本',
-    volume: '册次', unit: '单元', audience: '授课对象', material_excerpt: '资料节选', prior_knowledge: '已有知识',
+    volume: '册次', unit: '单元', textbook_confirmed: '实际教材确认', audience: '授课对象', material_excerpt: '资料节选', prior_knowledge: '已有知识',
     learning_experience: '学习经验', observed_difficulties: '观察到的困难', teacher_check: '自定义检查',
     pathway: '教学路径', generated_path_note: 'AI 路径的设计理由', activities: '教学过程', citations: '原文依据', subject: '学科', school_system: '学制',
     region: '地区', region_name: '具体地区', textbook_ref: '教材目录条目', alignments: '目标与评价对应',
@@ -72,6 +73,7 @@ export function comparePlan(base: PlanData, current: PlanData) {
     if (key === 'school_system') return schoolSystems[data.school_system]
     if (key === 'region') return { national: '全国', beijing: '北京', other: '其他地区' }[data.region]
     if (key === 'textbook_ref') return data.textbook_ref ?? ''
+    if (key === 'textbook_confirmed') return data.textbook_confirmed ? '教师已核对版次' : '版次待核对'
     if (key === 'subject') return data.subject ? planSubjects[data.subject] : ''
     if (key === 'pathway') return pathLabels[data.pathway] ?? data.pathway
     return String(data[key])

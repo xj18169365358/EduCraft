@@ -224,7 +224,7 @@ onUnmounted(() => {
         <p>{{ profile.origin === 'ai_simulation' ? '模拟教学设计，课堂效果尚待试用。' : profile.metadata_status === 'verified' ? '书目信息已核对。' : '书目信息待核验。' }}</p>
         <dl class="profile-details">
           <template v-for="(label, key) in profileFields" :key="key">
-            <div v-if="profile[key]"><dt>{{ label }}</dt><dd>{{ profile[key] }}</dd></div>
+            <div v-if="profile[key]"><dt>{{ document.id.startsWith('case-tiangong-') && key === 'author' ? '授课人' : document.kind === 'case' && key === 'topic' ? '活动主题' : label }}</dt><dd>{{ profile[key] }}</dd></div>
           </template>
         </dl>
         <p v-if="profile.replaces"><a :href="`#/knowledge/documents/${profile.replaces}`">查看替代的先前版本</a></p>

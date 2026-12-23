@@ -39,6 +39,7 @@ const validGrades = computed(() => form.value.stage === 'primary' ? grades.slice
 
 watch(() => form.value.kind, kind => {
   form.value.origin = allowed[kind][0]!
+  if (kind === 'policy' && !/^\d{4}-\d{2}-\d{2}$/.test(form.value.reported_date)) form.value.reported_date = ''
   form.value.excerpt_permission = false
   form.value.replaces = null
 })
@@ -94,12 +95,14 @@ function create() {
   })
 }
 
-function importReferences() {
+function importReferences(cases = false) {
   return run(async () => {
-    const result = await api<{ added: number }>('/knowledge/catalog/import-references', { method: 'POST', signal: controller.signal })
-    note.value = result.added ? `已登记 ${result.added} 条阶段 0 核对过的教材目录和研究书目。` : '阶段 0 书目已登记。'
+    const endpoint = cases ? 'import-cases' : 'import-references'
+    const result = await api<{ added: number }>(`/knowledge/catalog/${endpoint}`, { method: 'POST', signal: controller.signal })
+    const label = cases ? '天宫课堂公开课目录' : '阶段 0 核对过的教材目录和研究书目'
+    note.value = result.added ? `已登记 ${result.added} 条${label}。` : `${label}已登记。`
     query.value = ''
-    filter.value = ''
+    filter.value = cases ? 'case' : ''
     await refresh()
   })
 }
@@ -133,7 +136,8 @@ onUnmounted(() => controller.abort())
   <header class="page-heading">
     <div><h1 tabindex="-1">书目与案例</h1><p>按版本登记教材、论文和教学案例，也可登记地方政策及新增课标。</p></div>
     <div class="chain-header-actions">
-      <button v-if="canReview" class="button secondary" type="button" :disabled="busy" @click="importReferences">导入报告书目</button>
+      <button v-if="canReview" class="button secondary" type="button" :disabled="busy" @click="importReferences()">导入报告书目</button>
+      <button v-if="canReview" class="button secondary" type="button" :disabled="busy" @click="importReferences(true)">导入天宫课堂目录</button>
       <button class="button primary" type="button" :disabled="busy" :aria-expanded="open" @click="showForm">登记资料</button>
     </div>
   </header>
@@ -150,7 +154,7 @@ onUnmounted(() => controller.abort())
       <label class="field">版次或卷期<input v-model.trim="form.edition" required maxlength="80" placeholder="未确认时填写待核验"></label>
       <label v-if="form.origin !== 'ai_simulation'" class="field full-width">原始网址<input v-model.trim="form.url" type="url" required maxlength="2040" placeholder="https://" :readonly="!!candidate"></label>
       <label class="field">作者<input v-model.trim="form.author" maxlength="180"></label>
-      <label class="field">发布日期或出版年<input v-model.trim="form.reported_date" maxlength="180"></label>
+      <label class="field">发布日期或出版年<input v-model.trim="form.reported_date" :type="form.kind === 'policy' ? 'date' : 'text'" maxlength="180"></label>
       <label class="field">学科<select v-model="form.subject"><option v-for="(label, id) in subjects" :key="id" :value="id">{{ label }}</option></select></label>
       <label class="field">地区<select v-model="form.region"><option v-for="(label, id) in regions" :key="id" :value="id">{{ label }}</option></select></label>
       <label v-if="form.region === 'other'" class="field">具体地区<input v-model.trim="form.region_note" maxlength="180" required placeholder="例如：上海市"></label>
@@ -191,7 +195,9 @@ onUnmounted(() => controller.abort())
   <p v-if="!docs.length && !busy" class="muted">暂无匹配的登记资料。</p>
   <section v-else-if="docs.length" class="panel document-list" aria-label="匹配的资料">
     <a v-for="item in docs" :key="item.id" :href="`#/knowledge/documents/${item.id}`">
-      <div><strong>{{ item.title }}</strong><small>{{ item.organization }} · {{ item.edition }}</small></div>
+      <div><strong>{{ item.title }}</strong><small>{{ item.organization }} · {{ item.edition }}</small>
+        <small v-if="item.kind === 'case'">{{ [item.source_profile?.reported_date, item.source_profile?.topic].filter(Boolean).join(' · ') }}</small>
+      </div>
       <span class="status" :class="{pending: item.source_profile?.metadata_status !== 'verified'}">{{ status(item.source_profile) }}</span>
     </a>
   </section>

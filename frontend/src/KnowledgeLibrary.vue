@@ -16,7 +16,7 @@ const overviewError = ref('')
 const searchError = ref('')
 const importError = ref('')
 const notice = ref('')
-const fields = ['q', 'kind', 'subject', 'region', 'stage', 'status', 'method', 'policy_state'] as const
+const fields = ['q', 'kind', 'subject', 'region', 'stage', 'status', 'method', 'policy_state', 'published_from', 'published_to'] as const
 const form = ref(Object.fromEntries(fields.map(name => [name, ''])) as Record<typeof fields[number], string>)
 const draftController = new AbortController()
 let searchController: AbortController | undefined
@@ -92,9 +92,14 @@ async function importPack(key: keyof typeof packs = 'first') {
 }
 
 function submitSearch(sample?: string) {
-  if (sample !== undefined) form.value = { q: sample, kind: '', subject: '', region: '', stage: '', status: '', method: '', policy_state: '' }
+  if (sample !== undefined) {
+    for (const key of fields) form.value[key] = ''
+    form.value.q = sample
+  }
   if (form.value.method === 'semantic') form.value.status = ''
-  if (form.value.kind !== 'policy') form.value.policy_state = ''
+  if (form.value.kind !== 'policy') {
+    form.value.policy_state = form.value.published_from = form.value.published_to = ''
+  }
   const params = new URLSearchParams()
   for (const name of fields) {
     const value = form.value[name].trim()
@@ -198,6 +203,14 @@ onUnmounted(() => {
             <option v-for="(label, key) in policyStatuses" :key="key" :value="key">{{ label }}</option>
           </select>
         </div>
+        <div v-if="form.kind === 'policy'" class="knowledge-filters">
+          <label class="field">发布起始日期<input v-model="form.published_from" type="date" :max="form.published_to || undefined"></label>
+          <label class="field">发布结束日期<input v-model="form.published_to" type="date" :min="form.published_from || undefined"></label>
+          <button class="button secondary" type="submit">按日期搜索</button>
+          <button v-if="form.published_from || form.published_to" class="text-button" type="button"
+            @click="form.published_from = form.published_to = ''; submitSearch()">清除日期</button>
+          <span class="muted">按发布日期筛选时包含首尾两天，仅列出已核对到具体日期的政策。</span>
+        </div>
         <p v-if="form.method === 'semantic'" class="muted">使用<a href="#/settings">模型设置</a>中的本地 Ollama 向量模型，对已核验摘录排序。</p>
         <div v-if="!queryString" class="sample-searches">
           <span>试搜</span>
@@ -213,7 +226,8 @@ onUnmounted(() => {
         <template v-if="results.length">
           <h2>{{ queryString ? '搜索结果' : '已核验摘录' }}</h2>
           <KnowledgeCitation v-for="result in results" :key="result.id" :passage="result" :document="result.document" :source-changed="result.source_changed">
-            <p v-if="result.policy_classification" class="muted">政策效力 · {{ policyStatuses[result.policy_classification] }}</p>
+            <p v-if="result.policy_classification" class="muted">政策效力 · {{ policyStatuses[result.policy_classification] }}
+              · 发布日期 {{ result.document.official_facts?.published || (result.document.source_profile?.metadata_status === 'verified' && result.document.source_profile.reported_date) || '待核验' }}</p>
             <p v-if="result.trust_classification && result.trust_classification !== 'accepted'" class="citation-warning">资料可信度 · {{ trustStatuses[result.trust_classification] }}</p>
             <p v-if="result.publication_pending" class="citation-warning">候选入库审核尚未完成。</p>
           </KnowledgeCitation>

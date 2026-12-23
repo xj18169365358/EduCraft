@@ -32,7 +32,7 @@ const pathHeading = ref<HTMLElement>()
 const generatingPaths = ref(false)
 const chosenPath = ref('')
 const target = ref<Section>('goals')
-const suggestion = ref<(PlanSuggestion & { section: Section })>()
+const suggestion = ref<(PlanSuggestion & { section: Section; textbookVersion?: number })>()
 const modelMode = ref(false)
 const cloud = ref(false)
 const key = ref('')
@@ -50,6 +50,10 @@ const submitModel = computed(() => {
     !!reviewKey.value.trim() || vault.value.includes(second.value)
   return firstReady && secondReady
 })
+const textbookReady = computed(() => saved.value?.data.textbook_confirmed && !!saved.value.data.material_excerpt)
+const textbookAnalysis = computed(() => target.value === 'textbook_analysis')
+const canDraftSection = computed(() => submitModel.value && (!textbookAnalysis.value ||
+  (!dirty.value && textbookReady.value && !cloudCall.value && localContext.value)))
 const deleting = ref(false)
 const confirmedDelete = ref(false)
 const working = ref(false)
@@ -210,6 +214,7 @@ function previewMaterial(item: PrivateMaterial) {
 function useMaterial() {
   if (!draft.value) return
   if (materials.value) draft.value.material_excerpt = materials.value
+  draft.value.textbook_confirmed = false
   draft.value.material_file = materialId.value
   materials.value = ''
   materialId.value = null
@@ -218,12 +223,13 @@ function useMaterial() {
 
 function suggest(mode: 'offline' | 'model' | 'collaborate', output: 'paragraph' | 'paths' = 'paragraph') {
   const section = target.value
+  const textbookVersion = section === 'textbook_analysis' && mode !== 'offline' ? saved.value?.version : undefined
   return withWork(async () => {
     generatingPaths.value = output === 'paths'
     try {
       const options = {
         method: 'POST', body: JSON.stringify({
-          section, mode, output, api_key: key.value, reviewer_key: reviewKey.value, allow_cloud: cloud.value,
+          section, mode, output, base_version: saved.value?.version, api_key: key.value, reviewer_key: reviewKey.value, allow_cloud: cloud.value,
           include_local_context: !cloudCall.value && localContext.value,
         }),
       }
@@ -231,7 +237,7 @@ function suggest(mode: 'offline' | 'model' | 'collaborate', output: 'paragraph' 
         generatedPaths.value = await api<PathSuggestions>(`${url}/suggestions`, options)
         await nextTick()
         pathHeading.value?.focus()
-      } else suggestion.value = { ...await api<PlanSuggestion>(`${url}/suggestions`, options), section }
+      } else suggestion.value = { ...await api<PlanSuggestion>(`${url}/suggestions`, options), section, textbookVersion }
     } finally {
       generatingPaths.value = false
       key.value = ''
@@ -242,6 +248,11 @@ function suggest(mode: 'offline' | 'model' | 'collaborate', output: 'paragraph' 
 
 function useSuggestion() {
   if (draft.value && suggestion.value) {
+    if (suggestion.value.textbookVersion && (dirty.value || saved.value?.version !== suggestion.value.textbookVersion)) {
+      error.value = '教案在生成后有变化。请核对教材与节选，保存后重新生成解读。'
+      suggestion.value = undefined
+      return
+    }
     draft.value[suggestion.value.section] = suggestion.value.text
     draft.value.suggestion_origins[suggestion.value.section] = suggestion.value.origin
   }
@@ -324,17 +335,17 @@ onUnmounted(() => {
         <h2>课例基本信息</h2>
         <div class="form-grid plan-fields">
           <label class="field full-width">课题<input v-model="draft.title" maxlength="120" required></label>
-          <label class="field">年级<select v-model="draft.grade"><option v-for="grade in saved.grades" :key="grade">{{ grade }}</option></select></label>
-          <label v-if="saved.custom" class="field">学科<select v-model="draft.subject"><option v-for="(label, id) in planSubjects" :key="id" :value="id">{{ label }}</option></select></label>
-          <label class="field">学制<select v-model="draft.school_system"><option v-for="(label, id) in schoolSystems" :key="id" :value="id">{{ label }}</option></select></label>
+          <label class="field">年级<select v-model="draft.grade" @change="draft.textbook_confirmed = false"><option v-for="grade in saved.grades" :key="grade">{{ grade }}</option></select></label>
+          <label v-if="saved.custom" class="field">学科<select v-model="draft.subject" @change="draft.textbook_confirmed = false"><option v-for="(label, id) in planSubjects" :key="id" :value="id">{{ label }}</option></select></label>
+          <label class="field">学制<select v-model="draft.school_system" @change="draft.textbook_confirmed = false"><option v-for="(label, id) in schoolSystems" :key="id" :value="id">{{ label }}</option></select></label>
           <label class="field">适用地区<select v-model="draft.region"><option value="national">全国</option><option value="beijing">北京市</option><option value="other">其他地区</option></select></label>
           <label v-if="draft.region === 'other'" class="field">具体地区<input v-model.trim="draft.region_name" maxlength="200" placeholder="按资料登记填写省、市或区县"></label>
           <label class="field">课时（分钟）<input v-model.number="draft.duration" type="number" min="1" max="180"></label>
           <label class="field">课型<input v-model="draft.lesson_type" maxlength="200"></label>
           <label class="field">授课对象<input v-model="draft.audience" placeholder="例如：四年级一个班" maxlength="200"></label>
-          <label class="field">教材及版本<input v-model="draft.textbook" maxlength="200" placeholder="待教师对照实际教材"></label>
+          <label class="field">教材及版本<input v-model="draft.textbook" maxlength="200" placeholder="填写实际书名、出版社和版次" @input="draft.textbook_confirmed = false"></label>
           <label v-if="saved.custom" class="field full-width">关联教材目录
-            <select v-model="draft.textbook_ref">
+            <select v-model="draft.textbook_ref" @change="draft.textbook_confirmed = false">
               <option :value="null">暂无关联</option>
               <option v-if="draft.textbook_ref && !textbooks.some(item => item.id === draft?.textbook_ref)" :value="draft.textbook_ref">当前目录条目待核对</option>
               <option v-for="item in textbooks" :key="item.id" :value="item.id">{{ item.title }} · {{ item.edition }}</option>
@@ -342,10 +353,14 @@ onUnmounted(() => {
             <span v-if="bookError" class="optional">{{ bookError }}</span>
             <span v-else-if="!textbooks.length" class="optional">可在书目与案例中登记并核对实际教材的版本。</span>
           </label>
-          <label class="field">册次<input v-model="draft.volume" maxlength="200"></label>
-          <label class="field full-width">单元<input v-model="draft.unit" maxlength="200"></label>
-          <label class="field full-width">教材与资料节选<textarea v-model="draft.material_excerpt" rows="2" maxlength="4000" placeholder="可粘贴有权使用的必要段落"></textarea></label>
+          <label class="field">册次<input v-model="draft.volume" maxlength="200" @input="draft.textbook_confirmed = false"></label>
+          <label class="field full-width">单元<input v-model="draft.unit" maxlength="200" @input="draft.textbook_confirmed = false"></label>
+          <label class="field full-width">教材与资料节选<textarea v-model="draft.material_excerpt" rows="2" maxlength="4000" placeholder="可粘贴有权使用的必要段落" @input="draft.textbook_confirmed = false"></textarea>
+            <span class="optional">更改节选后需重新确认版次。本机模型只读取前 1500 个字符。</span>
+          </label>
           <label class="field full-width">载入有权使用的资料节选<input type="file" accept=".txt,.docx,.pdf" :disabled="working" @change="upload"><span class="optional">支持 TXT、DOCX、带文字的 PDF。只提取短节选，供你预览。</span></label>
+          <label class="plan-cloud full-width"><input v-model="draft.textbook_confirmed" type="checkbox"
+            :disabled="!draft.textbook.trim() || !draft.volume.trim() || !draft.unit.trim()"> 我已对照手中的教材确认版次、册次和单元</label>
         </div>
         <div class="plan-tools">
           <button class="button secondary" type="button" :disabled="working" :aria-expanded="showSavedMaterials" @click="browseMaterials">从私有资料选取</button>
@@ -404,7 +419,7 @@ onUnmounted(() => {
       <section class="panel chain-card">
         <h2>教学设计</h2>
         <div class="form-grid plan-fields">
-          <label v-for="(label, field) in planSections" :key="field" class="field full-width">{{ label }}<textarea v-model="draft[field]" rows="2" maxlength="1600"></textarea><span v-if="draft.suggestion_origins[field] === 'ai'" class="optional">含 AI 辅助草稿，需教师复核</span></label>
+          <label v-for="(label, field) in planSections" :key="field" class="field full-width">{{ label }}<textarea v-model="draft[field]" rows="2" maxlength="1600"></textarea><span v-if="draft.suggestion_origins[field] === 'ai'" class="optional">{{ field === 'textbook_analysis' && !draft.textbook_confirmed ? '已有 AI 草稿。请重新核对实际教材后复核这段内容。' : '含 AI 辅助草稿，需教师复核' }}</span></label>
         </div>
         <div class="plan-tools">
           <label class="field">生成或替换某一段
@@ -428,14 +443,17 @@ onUnmounted(() => {
                 :placeholder="vault.includes(second) ? '留空使用本机已保存的密钥' : '仅用于本次请求'">
             </label>
             <label v-if="cloudCall" class="plan-cloud"><input v-model="cloud" type="checkbox"> 同意向所选云模型发送公开内容{{ collaborate ? '和待复核的生成草稿' : '' }}</label>
-            <button class="button secondary" type="button" :disabled="working || !submitModel" @click="suggest(collaborate ? 'collaborate' : 'model')">生成待审草稿</button>
+            <p v-if="textbookAnalysis && (!textbookReady || dirty)" class="muted">生成具体教材解读前，请核对教材版次、补充有权使用的节选并保存。</p>
+            <p v-else-if="textbookAnalysis && (cloudCall || !localContext)" class="muted">具体教材解读使用本机模型。请勾选使用已保存的教材节选。</p>
+            <button class="button secondary" type="button" :disabled="working || !canDraftSection" @click="suggest(collaborate ? 'collaborate' : 'model')">生成待审草稿</button>
             <button class="button secondary" type="button" :disabled="working || !submitModel || dirty" @click="suggest(collaborate ? 'collaborate' : 'model', 'paths')">{{ generatingPaths ? '正在生成待审路径…' : '生成两条待审路径' }}</button>
             <p v-if="dirty" class="muted">生成路径基于已保存的教案。请先保存当前修改。</p>
           </template>
         </div>
         <div v-if="suggestion" class="plan-preview">
           <h3>{{ suggestion.label }} · {{ planSections[suggestion.section] }}</h3>
-          <p>{{ suggestion.text }}</p>
+          <p v-if="suggestion.textbookVersion" class="citation-warning">已比对开头标出的词句。后面的解释、难点和追问仍需你核对，采用后将随教案导出。</p>
+          <p style="white-space: pre-line">{{ suggestion.text }}</p>
           <template v-if="suggestion.review"><h4>第二模型复核意见</h4><p>{{ suggestion.review }}</p></template>
           <p v-if="suggestion.review_error" class="message error" role="status">{{ suggestion.review_error }}</p>
           <button class="button secondary" type="button" @click="useSuggestion">采用为当前段落</button>

@@ -66,8 +66,9 @@ onUnmounted(() => controller.abort())
     </div>
     <div v-else-if="!sources.length" class="empty-library">
       <div class="empty-illustration" aria-hidden="true"><span></span><span></span><span></span></div>
-      <h3>还没有知识来源</h3>
-      <p>这里登记您自己的来源链接。已入库的官方课标和政策可在<a href="#/knowledge">知识检索</a>中查看。</p>
+      <h3>还没有手动登记的来源</h3>
+      <p>这里记录你自己添加的链接。课标和政策收在知识库里。</p>
+      <a class="button secondary" href="#/knowledge">去知识检索查看课标和政策</a>
     </div>
     <div v-else-if="!filtered.length" class="library-state">
       <p>没有符合条件的来源。</p>
