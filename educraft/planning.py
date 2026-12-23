@@ -74,6 +74,7 @@ class PlanData(BaseModel):
     textbook: ShortText = ""
     volume: ShortText = ""
     unit: ShortText = ""
+    textbook_confirmed: bool = False
     textbook_ref: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,70}$")] | None = None
     audience: ShortText = ""
     material_excerpt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = ""
@@ -104,6 +105,8 @@ class PlanData(BaseModel):
             raise ValueError("同一段原文在同一环节只能关联一次。")
         if self.region == "other" and not self.region_name:
             raise ValueError("请选择或填写适用地区。")
+        if self.textbook_confirmed and not (self.textbook and self.volume and self.unit):
+            raise ValueError("核对教材前请填写教材及版本、册次和单元。")
         return self
 
 
@@ -259,7 +262,7 @@ def custom_evidence(db: Session, data: PlanData, earlier: LessonPlanVersion | No
     gaps = [f"{EVIDENCE_USES[use]}缺少直接来源，当前设计待教师复核。"
             for use in ("goals", "activities", "assessment") if use not in linked]
     book = textbook_snapshot(db, data, earlier)
-    if not ((data.textbook or book) and data.material_excerpt):
+    if not (data.textbook_confirmed and data.material_excerpt):
         gaps.append("缺少教材版本或有权使用的节选，教材层依据待补。")
     if not any((data.prior_knowledge, data.learning_experience, data.observed_difficulties)):
         gaps.append("缺少教师记录的实际学情，学情假设需在课前核对。")
@@ -281,6 +284,8 @@ def textbook_snapshot(db: Session, data: PlanData, earlier: LessonPlanVersion | 
     if (profile.get("metadata_status") != "verified" or record["subject"] != data.subject
             or profile.get("grade") != data.grade):
         raise ChainError("请选择已核对并与教案学科、年级一致的教材。", 422)
+    if data.textbook_confirmed and profile.get("volume") and profile["volume"] != data.volume:
+        raise ChainError("填写的册次与关联目录不一致，请核对册次或更换目录。", 422)
     return record
 
 
@@ -416,11 +421,17 @@ def evidence_layers(data: PlanData, evidence: dict) -> list[dict]:
     assessment = [index for index, ref in enumerate(refs) if "课堂评价" in ref["use"]]
     learning = "；".join(item for item in (data.prior_knowledge, data.learning_experience, data.observed_difficulties) if item)
     book = evidence.get("textbook")
-    book_note = " · ".join((book["organization"], book["title"], book["edition"])) if book else data.textbook
+    book_note = " · ".join(filter(None, (data.textbook, data.volume, data.unit)))
+    book_note = ("教师已核对版次" if data.textbook_confirmed else "版次待核对") + (f" · {book_note}" if book_note else "")
+    if book:
+        book_note += "。关联目录　" + " · ".join((book["organization"], book["title"], book["edition"]))
+    analysis = data.textbook_analysis
+    if analysis and data.suggestion_origins.get("textbook_analysis") == "ai":
+        analysis = "AI 设计建议，需教师复核。" + analysis
     layers = [
-        ("教材依据", book_note, indexes_by_kind.get("textbook", []), bool(book_note and data.material_excerpt), "核对教材版次、册次和课文原页。"),
+        ("教材依据", book_note, indexes_by_kind.get("textbook", []), bool(data.textbook_confirmed and data.material_excerpt), "核对教材版次、册次和课文原页。"),
         ("课程标准", "", indexes_by_kind.get("curriculum", []), False, "从知识库关联适用学段及学科的课标摘录。"),
-        ("教学内容依据", data.textbook_analysis, indexes_by_kind.get("textbook", []), bool(data.material_excerpt), "通过教材节选或章节位置说明教学内容。"),
+        ("教学内容依据", analysis, indexes_by_kind.get("textbook", []), bool(data.material_excerpt), "通过教材节选或章节位置说明教学内容。"),
         ("学情依据", learning, [], bool(learning), "填写来自课前任务或课堂观察的匿名学情。"),
         ("教育理论", "", indexes_by_kind.get("research", []), False, "对照研究原文，说明研究方法和适用范围。"),
         ("教学策略", data.generated_path_note, strategy, False, "说明选择该策略的理由、条件和可替代路径。"),
@@ -449,7 +460,8 @@ def quality_findings(data: dict, evidence: dict) -> list[dict]:
     findings = [
         ("课标一致性", "复核" if curriculum else "缺项", f"有 {len(curriculum)} 条可用课标关联。" if curriculum else "当前缺少可用的课标关联。",
          "课标摘录提供学习方向，具体教法需要教师核对。", "逐项对照引用的学段、原文和学习目标。"),
-        ("教材准确性", "复核" if textbook else "缺项", "教材版本和材料由教师复核。" if textbook else "教材版本或实际材料尚未齐备。",
+        ("教材准确性", "复核" if textbook and data["textbook_confirmed"] else "缺项",
+         "教师已确认所用版次，请核对节选和解读。" if textbook and data["textbook_confirmed"] else "教材版次未确认，或缺少实际节选。",
          "样例只分析所选内容，具体单元编排以实际教材为准。", "填入教材版本、册次、单元和有权使用的必要节选。"),
         ("学情适切性", "复核" if data["prior_knowledge"] or data["observed_difficulties"] or data["learning_experience"] else "缺项", "已有教师提供的班级记录。" if data["prior_knowledge"] or data["observed_difficulties"] or data["learning_experience"] else "真实学情待补充。",
          "学情假设与已有课堂观察分别记录。", "用课前小任务或近期课堂观察补充匿名的整体情况。"),

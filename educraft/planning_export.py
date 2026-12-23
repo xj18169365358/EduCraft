@@ -23,7 +23,11 @@ def export_blocks(view: dict):
     yield "meta", f"{district} · {system}", None
     yield "heading", "教材与班级条件", None
     textbook = "，".join(value for value in (data["textbook"], data["volume"], data["unit"]) if value)
-    yield "body", f"教材记录（教师提供，待核对） {textbook}" if textbook else "缺项：教材版本、册次和单元待核对。", None
+    if textbook:
+        status = "教师已核对版次" if data["textbook_confirmed"] else "教师提供，版次待核对"
+        yield "body", f"教材记录（{status}） {textbook}", None
+    else:
+        yield "body", "缺项：教材版本、册次和单元待核对。", None
     if book := view["evidence"].get("textbook"):
         yield "link", f"教材目录　{book['title']} · {book['edition']}", book["url"]
     if original := view["evidence"].get("material_original"):

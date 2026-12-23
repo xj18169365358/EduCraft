@@ -91,9 +91,12 @@ def create_app(data_dir: Path, site: Path = ROOT / "frontend" / "dist",
     async def invalid_input(_request: Request, _error: RequestValidationError):
         return JSONResponse(status_code=422, content={"detail": "填写内容有误，请检查网址、必填项及长度。"})
 
+    default_workspace = data_dir.resolve() == default_data_dir().resolve() and not require_initialized
+
     @app.get("/api/health")
     def health():
-        return {"service": "educraft", "status": "ready"}
+        return JSONResponse({"service": "educraft", "status": "ready"},
+                            headers={"X-EduCraft-Workspace": "default"} if default_workspace else None)
 
     if (site / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=site / "assets"), name="assets")

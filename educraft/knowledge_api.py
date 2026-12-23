@@ -1,3 +1,4 @@
+from datetime import date
 from hashlib import sha256
 import json
 from typing import Annotated, Literal
@@ -12,7 +13,7 @@ from .api import DB, Owner, Reviewer
 from .embeddings import SemanticError, semantic_search
 from .knowledge import (
     CATALOG, EXPANDED_CATALOG, add_passage, check_original, document_info, find_passages, find_related, import_official, import_research, latest_checks,
-    latest_policy_reviews, latest_trust_reviews, library_counts, now, passage_info, pending_publication,
+    latest_policy_reviews, latest_trust_reviews, library_counts, now, passage_info, pending_publication, policies_in_period,
 )
 from .knowledge_models import KnowledgeCheck, KnowledgeDocument, KnowledgeMonitor, KnowledgePassage, PolicyReview, TrustReview
 from .models import Account
@@ -74,19 +75,24 @@ def search(
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     method: Literal["keyword", "related", "semantic"] = "keyword",
     policy_state: Literal["", "current", "revised", "repealed", "expired", "pending"] = "",
+    published_from: date | None = None,
+    published_to: date | None = None,
 ):
+    if published_from and published_to and published_from > published_to:
+        raise HTTPException(422, "发布起始日期不能晚于结束日期。")
+    policy_ids = policies_in_period(db, published_from, published_to)
     related = []
     if method == "semantic":
         if status != "verified":
             raise HTTPException(422, "语义检索只使用已核验摘录。")
         try:
-            matches, more = semantic_search(db, owner, q, kind, subject, region, stage, offset, policy_state)
+            matches, more = semantic_search(db, owner, q, kind, subject, region, stage, offset, policy_state, policy_ids)
         except SemanticError as error:
             raise HTTPException(422, str(error)) from None
     elif method == "related":
-        (matches, more), related = find_related(db, q, status, kind, subject, region, stage, offset, policy_state)
+        (matches, more), related = find_related(db, q, status, kind, subject, region, stage, offset, policy_state, policy_ids)
     else:
-        matches, more = find_passages(db, q, status, kind, subject, region, stage, offset, policy_state=policy_state)
+        matches, more = find_passages(db, q, status, kind, subject, region, stage, offset, policy_state=policy_state, policy_ids=policy_ids)
     checks = latest_checks(db, {doc.id for _, doc in matches}, successful_only=True)
     trusts = latest_trust_reviews(db, {doc.id for _, doc in matches})
     unpublished = pending_publication(db, {doc.id for _, doc in matches})

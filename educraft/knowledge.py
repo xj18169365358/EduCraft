@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from hashlib import sha256
 from http.client import HTTPException as ProtocolError
 import json
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from .knowledge_models import KnowledgeCheck, KnowledgeDocument, KnowledgePassage, PolicyReview, TrustReview
 from .feed_models import FeedCandidate
 from .net import NoRedirect
+from .official_cases import REPORTS
 
 
 CATALOG = Path(__file__).parent / "data" / "official_knowledge.json"
@@ -30,8 +31,9 @@ STAGE_NAMES = {"all": "小学 初中 义务教育", "primary": "小学", "middle
 COURSE_NOTICE = "https://www.gov.cn/zhengce/zhengceku/2022-04/21/content_5686535.htm"
 CURRICULUM_IDS = {"curriculum-plan-2022", "chinese-2022", "math-2022", "english-2022", "science-2022", "geography-2022", "course-notice-2022"}
 OFFICIAL_FACTS = {
-    **{key: {"formed": "2022-03-25（印发通知成文）", "implementation": "2022 年秋季学期",
+    **{key: {"formed": "2022-03-25（印发通知成文）", "published": "2022-04-21", "implementation": "2022 年秋季学期",
              "reference_url": COURSE_NOTICE} for key in CURRICULUM_IDS},
+    "double-reduction-2021": {"published": "2021-07-24"},
     "beijing-curriculum-2022": {"published": "2022-09-07", "identifier": "京教基二〔2022〕11号",
                                 "validity_checked": "2026-12-14，原页标注现行有效"},
 }
@@ -156,12 +158,36 @@ def passage_info(passage: KnowledgePassage, document: KnowledgeDocument) -> dict
     }
 
 
+def policies_in_period(db: Session, start: date | None, end: date | None) -> list[str] | None:
+    """Use a verified calendar day, never an import timestamp or approximate publication year."""
+    if start is None and end is None:
+        return None
+    matches = []
+    for key, profile in db.execute(select(KnowledgeDocument.id, KnowledgeDocument.source_profile)
+                                   .where(KnowledgeDocument.kind == "policy")):
+        raw = OFFICIAL_FACTS.get(key, {}).get("published")
+        if profile and profile.get("metadata_status") == "verified":
+            raw = profile.get("reported_date")
+        if not raw or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+            continue
+        try:
+            published = date.fromisoformat(raw)
+        except ValueError:
+            continue
+        if (start is None or start <= published) and (end is None or published <= end):
+            matches.append(key)
+    return matches
+
+
 def find_passages(db: Session, query: str, status: str, kind: str, subject: str, region: str,
-                  stage: str, offset: int, page_size: int = 20, policy_state: str = ""):
+                  stage: str, offset: int, page_size: int = 20, policy_state: str = "", policy_ids: list[str] | None = None):
     terms = list(dict.fromkeys(re.findall(r"[^\W_]+", normalized(query))))
     wide = [word for word in terms if len(word) >= 3]
     conditions = []
     binds = {"limit": page_size + 1, "offset": offset}
+    if policy_ids is not None:
+        conditions.append("d.id IN (SELECT value FROM json_each(:policy_ids))")
+        binds["policy_ids"] = json.dumps(policy_ids)
     if status != "all":
         conditions.append("p.review_status = :review_status")
         binds["review_status"] = status
@@ -223,18 +249,18 @@ def find_passages(db: Session, query: str, status: str, kind: str, subject: str,
 
 
 def find_related(db: Session, query: str, status: str, kind: str, subject: str, region: str,
-                 stage: str, offset: int, policy_state: str = ""):
+                 stage: str, offset: int, policy_state: str = "", policy_ids: list[str] | None = None):
     scope = (status, kind, subject, region, stage)
     text_query = normalized(query)
     alternates = list(dict.fromkeys(term for prompts, terms in RELATED_CONCEPTS
                                    if any(prompt in text_query for prompt in prompts)
                                    for term in terms))
     if not alternates:
-        return find_passages(db, query, *scope, offset, policy_state=policy_state), []
+        return find_passages(db, query, *scope, offset, policy_state=policy_state, policy_ids=policy_ids), []
     matches: dict[int, tuple] = {}
     unseen = False
     for word in [query, *alternates]:
-        rows, more = find_passages(db, word, *scope, 0, page_size=offset + 21, policy_state=policy_state)
+        rows, more = find_passages(db, word, *scope, 0, page_size=offset + 21, policy_state=policy_state, policy_ids=policy_ids)
         unseen |= more
         for passage, doc in rows:
             matches.setdefault(passage.id, (passage, doc))
@@ -244,6 +270,8 @@ def find_related(db: Session, query: str, status: str, kind: str, subject: str, 
 def check_original(document: KnowledgeDocument) -> SourceProbe:
     url = urlsplit(document.url)
     approved = url.netloc in APPROVED_HOSTS or (document.kind == "research" and document.url == FEEDBACK_RESEARCH_URL)
+    if document.kind == "case":
+        approved = any(document.url == item.url for item in REPORTS.values())
     if not document.sha256 or url.scheme != "https" or not approved or url.username or url.fragment:
         return SourceProbe("unavailable", "此地址未配置原文检查。")
     request = Request(document.url, headers={"User-Agent": "EduCraft/0.5 (source check)"})

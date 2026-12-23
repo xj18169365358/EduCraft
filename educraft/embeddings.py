@@ -110,14 +110,14 @@ def embed(model: str, inputs: list[str], timeout: float) -> list[list[float]]:
 
 
 def semantic_search(db: Session, owner: int, query: str, kind: str, subject: str, region: str,
-                    stage: str, offset: int, policy_state: str = "") -> tuple[list, bool]:
+                    stage: str, offset: int, policy_state: str = "", policy_ids: list[str] | None = None) -> tuple[list, bool]:
     settings = db.get(EmbeddingSettings, owner)
     if not settings:
         raise SemanticError("请先在模型设置填写本机 Ollama 的向量模型。")
     if not query.strip():
         raise SemanticError("请输入要查找的意思，例如「如何根据作品调整评价活动」。")
     matches, more = find_passages(db, "", "verified", kind, subject, region, stage, 0, page_size=MAX_ELIGIBLE,
-                                  policy_state=policy_state)
+                                  policy_state=policy_state, policy_ids=policy_ids)
     if more:
         raise SemanticError("此范围的资料较多。请选择类别、学科或地区来缩小语义检索范围。")
     if not matches:

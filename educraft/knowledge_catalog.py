@@ -15,6 +15,7 @@ from .knowledge import document_info, normalized, now
 from .knowledge_models import KnowledgeDocument
 from .models import Account
 from .net import https_link
+from .official_cases import REPORTS
 from .planning import GRADES
 
 
@@ -115,7 +116,7 @@ def catalog(owner: Owner, db: DB, q: Annotated[str, Query(max_length=120)] = "",
     statement = select(KnowledgeDocument).where(origin.is_not(None))
     if kind:
         statement = statement.where(KnowledgeDocument.kind == kind)
-    profile_terms = ("author", "grade", "volume", "identifier", "keywords", "unit", "topic", "region_note")
+    profile_terms = ("author", "grade", "volume", "identifier", "keywords", "unit", "topic", "region_note", "reported_date")
     # Search short text in a local account's bibliographic records, with wildcard characters taken literally.
     fields = [KnowledgeDocument.title, KnowledgeDocument.organization, KnowledgeDocument.edition,
               *[KnowledgeDocument.source_profile[key].as_string() for key in profile_terms]]
@@ -130,6 +131,28 @@ def import_seed(_owner: Reviewer, db: DB):
     count = 0
     for document_id, data in SEED:
         statement = insert(KnowledgeDocument).values(**document_record(data, document_id, seed=True))
+        count += db.execute(statement.on_conflict_do_nothing(index_elements=[KnowledgeDocument.id])).rowcount
+    db.commit()
+    return {"added": count}
+
+
+@router.post("/import-cases")
+def import_cases(_owner: Reviewer, db: DB):
+    count = 0
+    for lesson, report in REPORTS.items():
+        profile = SourceProfile(
+            kind="case", origin="official", subject="science", title=report.title,
+            organization="中国载人航天工程网", edition=f"天宫课堂{lesson} · 官方活动报道",
+            url=report.url, reported_date=report.date, author=report.teachers, topic=report.topics,
+            keywords="科学 公开课 天宫课堂 太空授课 实验观察",
+            applicability="小学与初中科学备课参考。可用于讨论实验现象和观察条件。报道未指定配套教材版次或具体年级。",
+            use_note="仅登记活动信息与出处。未收录课堂实录、影像或报道正文，课堂成效未评估。",
+        )
+        record = document_record(profile, f"case-tiangong-{report.date}")
+        record["sha256"] = report.sha256
+        record["source_profile"].update(metadata_status="verified", reviewer="公开课目录核对",
+                                        review_note="2026-12-23 对照中国载人航天官方网站核对日期、授课人和实验主题。")
+        statement = insert(KnowledgeDocument).values(**record)
         count += db.execute(statement.on_conflict_do_nothing(index_elements=[KnowledgeDocument.id])).rowcount
     db.commit()
     return {"added": count}

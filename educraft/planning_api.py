@@ -1,5 +1,5 @@
-from pathlib import Path
 import json
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -110,6 +110,7 @@ class SuggestionInput(BaseModel):
     allow_cloud: bool = False
     include_local_context: bool = False
     output: Literal["paragraph", "paths"] = "paragraph"
+    base_version: Annotated[int | None, Field(ge=1)] = None
 
 
 @router.post("/{key}/suggestions")
@@ -122,6 +123,8 @@ def suggestion(key: PlanId, data: SuggestionInput, owner: Owner, db: DB):
     settings = db.get(ModelSettings, owner)
     reviewer = db.get(ModelReviewer, owner) if data.mode == "collaborate" else None
     saved = plan_version(db, plan)
+    if data.base_version is not None and data.base_version != saved.number:
+        raise HTTPException(409, "教案已在其他窗口更新，请打开最新版后再生成。")
     evidence = live_evidence(db, saved)
     quotes = [item["passage"]["body"] for item in evidence["references"] if item.get("public_quote") and item["status"] == "verified"]
     provider = settings.provider if settings else "disabled"
@@ -130,6 +133,11 @@ def suggestion(key: PlanId, data: SuggestionInput, owner: Owner, db: DB):
         raise HTTPException(422, "请先在模型设置中选定复核模型。")
     if data.include_local_context and (provider != "ollama" or (reviewer and reviewer.provider != "ollama")):
         raise HTTPException(422, "教材节选和班级观察只能发送给全部在本机运行的模型。")
+    if data.section == "textbook_analysis" and data.output == "paragraph":
+        if not saved.data.get("textbook_confirmed") or not saved.data.get("material_excerpt"):
+            raise HTTPException(422, "请先核对教材版本、册次和单元，补充有权使用的节选后保存。")
+        if not data.include_local_context:
+            raise HTTPException(422, "具体教材解读使用本机模型。请勾选使用已保存的教材节选。")
     if reviewer and (reviewer.provider, reviewer.model) == (provider, model):
         raise HTTPException(422, "协作复核请使用另一个模型。")
     access = key_for(db, owner, provider, data.api_key.get_secret_value().strip())
