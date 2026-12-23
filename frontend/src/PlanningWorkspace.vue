@@ -101,6 +101,7 @@ onUnmounted(() => controller.abort())
         <button v-else class="button primary" type="button" :disabled="!!creating" @click="create(plan.key)">
           {{ creating === plan.key ? '正在创建…' : '创建教案' }}
         </button>
+        <a v-if="plan.current_version" :href="`#/planning/${plan.key}?view=quality`">查看目标与依据</a>
         <span v-if="plan.current_version" class="muted">已保存 · 版本 {{ plan.current_version }}</span>
       </footer>
     </article>

@@ -15,7 +15,7 @@ export const schoolSystems = { '': '待核对', 'six-three': '六三学制', 'fi
 export type PlanSubject = keyof typeof planSubjects
 export type EvidenceChoice = { passage_id: number; use: keyof typeof citationUses; reason: string }
 export type Activity = { name: string; minutes: number; teacher: string; learner: string; outcome: string; risk: string }
-export type GoalAlignment = { goal: string; activity: string; task: string; criterion: string }
+export type GoalAlignment = { goal: string; activity: string; task: string; criterion: string; passage_ids: number[] }
 export type PlanData = Record<Section, string> & {
   title: string; grade: string; lesson_type: string; duration: number; textbook: string; volume: string; unit: string;
   textbook_confirmed: boolean;
@@ -38,7 +38,9 @@ export type PlanReference = {
 export type PlanView = {
   key: PlanKey; subject: string; scope: string; grades: string[]; paths: Record<string, string>; saved_at: string; custom: boolean;
   version: number; current_version: number; data: PlanData;
+  goal_example: { rows: GoalAlignment[]; checks: { references: number[]; warnings: string[] }[] } | null;
   evidence: { chain_version: number | null; references: PlanReference[]; gaps: string[]; textbook?: KnowledgeDocument;
+    goal_checks: { references: number[]; warnings: string[] }[];
     material_original?: { id: string; name: string; available: boolean };
     layers: { label: string; note: string; references: number[]; status: '有原文关联' | '教师记录待复核' | '缺少可用依据'; action: string }[];
   };
@@ -49,7 +51,7 @@ export type PlanVersion = { version: number; saved_at: string }
 export type PlanSuggestion = { text: string; label: string; origin: 'offline' | 'ai'; review?: string; review_error?: string }
 export type DraftPath = { title: string; reason: string; activities: Activity[]; schedule_adjusted: boolean }
 export type PathSuggestions = Omit<PlanSuggestion, 'text'> & { paths: DraftPath[] }
-export type PathPreview = { id: string; description: string; activities: Activity[] }
+export type PathPreview = { id: string; description: string; activities: Activity[]; alignments: GoalAlignment[] }
 
 export const activityFields = { teacher: '教师活动', learner: '学生活动', outcome: '预期产出', risk: '实施调整' } as const
 export const pathLabels: Record<string, string> = {
@@ -69,7 +71,8 @@ export function comparePlan(base: PlanData, current: PlanData) {
   const show = (key: keyof PlanData, data: PlanData) => {
     if (key === 'activities') return data.activities.map(step => `${step.name}（${step.minutes} 分钟）\n${step.teacher}\n${step.learner}\n${step.outcome}\n${step.risk}`).join('\n\n')
     if (key === 'citations') return data.citations.map(ref => `${citationUses[ref.use]} · 摘录 ${ref.passage_id}\n${ref.reason}`).join('\n\n')
-    if (key === 'alignments') return data.alignments.map(row => [row.goal, row.activity, row.task, row.criterion].join('\n')).join('\n\n')
+    if (key === 'alignments') return data.alignments.map(row => [row.goal, row.activity, row.task, row.criterion,
+      row.passage_ids.length ? '摘录编号 ' + row.passage_ids.join('、') : '暂无原文关联'].join('\n')).join('\n\n')
     if (key === 'school_system') return schoolSystems[data.school_system]
     if (key === 'region') return { national: '全国', beijing: '北京', other: '其他地区' }[data.region]
     if (key === 'textbook_ref') return data.textbook_ref ?? ''

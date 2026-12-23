@@ -10,11 +10,14 @@ import { teachingStatus } from './teaching'
 import { activityFields, comparePlan, pathLabels, planSections, planSubjects, schoolSystems, type PathPreview, type PlanData, type PlanKey,
   type DraftPath, type PathSuggestions, type PlanSuggestion, type PlanVersion, type PlanView, type Section } from './planning'
 
-const props = defineProps<{ planKey: PlanKey }>()
+const props = defineProps<{ planKey: PlanKey; queryString: string }>()
+const query = new URLSearchParams(props.queryString)
+const initialGoal = Number(query.get('goal')) || 1
+const goalSection = ref<HTMLElement>()
 const url = `/planning/${props.planKey}`
 const saved = ref<PlanView>()
 const draft = ref<PlanData>()
-const panel = ref<'draft' | 'quality' | 'history'>('draft')
+const panel = ref<'draft' | 'quality' | 'history'>(query.get('view') === 'quality' ? 'quality' : 'draft')
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== JSON.stringify(saved.value?.data))
 const autoSave = ref(true)
 const saving = ref(false)
@@ -27,6 +30,28 @@ const materialId = ref<string | null>(null)
 const showSavedMaterials = ref(false)
 const savedMaterials = ref<PrivateMaterial[]>([])
 const previewPath = ref<PathPreview>()
+const previewGoals = ref<PathPreview>()
+const goalSources = computed(() => {
+  const plan = saved.value
+  const selected = new Set(draft.value?.citations.map(c => c.passage_id))
+  const seen = new Set<number>()
+  return (plan?.evidence.references ?? []).filter(ref => {
+    const id = ref.passage.id
+    if (seen.has(id) || (plan?.custom && !selected.has(id))) return false
+    seen.add(id)
+    return true
+  })
+})
+const goalDetails = computed(() => {
+  const plan = saved.value
+  if (!plan) return []
+  const rows = plan.goal_example?.rows ?? plan.data.alignments
+  const checks = plan.goal_example?.checks ?? plan.evidence.goal_checks
+  return rows.map((row, index) => {
+    const check = checks[index]!
+    return { row, warnings: check.warnings, refs: check.references.map(i => plan.evidence.references[i]!) }
+  })
+})
 const generatedPaths = ref<PathSuggestions>()
 const pathHeading = ref<HTMLElement>()
 const generatingPaths = ref(false)
@@ -76,6 +101,16 @@ async function load() {
     saved.value = await api<PlanView>(url, { signal: controller.signal })
     draft.value = clone(saved.value.data)
     chosenPath.value = saved.value.data.pathway
+    if (query.has('goal') && panel.value === 'quality') {
+      await nextTick()
+      const section = goalSection.value
+      const target = section?.querySelector<HTMLElement>('details[open]')
+      if (section && target) {
+        target.querySelector('summary')?.focus({ preventScroll: true })
+        const height = target.getBoundingClientRect().bottom - section.getBoundingClientRect().top
+        ;(height <= window.innerHeight ? section : target).scrollIntoView({ block: 'start' })
+      }
+    }
   } catch (cause) {
     if (!controller.signal.aborted) error.value = errorMessage(cause)
   } finally {
@@ -133,7 +168,19 @@ watch(() => [draft.value?.grade, draft.value?.subject], async ([grade, subject])
 async function openPanel(next: typeof panel.value) {
   panel.value = next
   if (next === 'quality' && saved.value && !dirty.value && !saving.value) {
-    await withWork(async () => { saved.value = await api<PlanView>(url, { signal: controller.signal }) })
+    const base = saved.value.version
+    await withWork(async () => {
+      const latest = await api<PlanView>(url, { signal: controller.signal })
+      if (dirty.value || saving.value || saved.value?.version !== base) return
+      if (latest.version !== base) {
+        draft.value = clone(latest.data)
+        chosenPath.value = latest.data.pathway
+        previewGoals.value = previewPath.value = undefined
+        suggestion.value = generatedPaths.value = undefined
+        note.value = `其他窗口已有更新。已载入版本 ${latest.version}。`
+      }
+      saved.value = latest
+    })
   }
   if (next === 'history') {
     await withWork(async () => { versions.value = await api<PlanVersion[]>(`${url}/versions`, { signal: controller.signal }) })
@@ -157,12 +204,28 @@ function preview() {
   return withWork(async () => { previewPath.value = await api<PathPreview>(`${url}/paths/${chosenPath.value}`) })
 }
 
-function applyPath() {
+function previewCurrentGoals() {
+  const path = draft.value?.pathway
+  if (!path) return
+  return withWork(async () => { previewGoals.value = await api<PathPreview>(`${url}/paths/${path}`) })
+}
+
+async function saveExample() {
+  if (!saved.value?.goal_example || !draft.value || dirty.value || saving.value || working.value) return
+  draft.value.alignments = clone(saved.value.goal_example.rows)
+  previewGoals.value = undefined
+  await save()
+}
+
+function applyPath(withGoals = false) {
   if (!draft.value || !previewPath.value) return
   draft.value.activities = clone(previewPath.value.activities)
   draft.value.pathway = previewPath.value.id
   draft.value.activity_origin = ''
   draft.value.generated_path_note = ''
+  if (withGoals) draft.value.alignments = clone(previewPath.value.alignments)
+  else note.value = '保留了原有目标对应。请核对活动名称和评价任务。'
+  previewGoals.value = undefined
   previewPath.value = undefined
 }
 
@@ -171,6 +234,7 @@ function applyGeneratedPath(path: DraftPath) {
   draft.value.activities = clone(path.activities)
   draft.value.pathway = ''
   draft.value.activity_origin = 'ai'
+  previewGoals.value = undefined
   const scheduleNote = path.schedule_adjusted ? '\n系统按已保存的课时换算了各环节用时，需教师核对。' : ''
   draft.value.generated_path_note = `${path.title}\n${path.reason}${scheduleNote}`
   generatedPaths.value = undefined
@@ -389,7 +453,14 @@ onUnmounted(() => {
 
       <section class="panel chain-card">
         <h2>目标与评价对应</h2>
-        <p class="muted">为某个学习目标选一个课堂环节，写下学生产出、评价任务和达成判据。</p>
+        <p class="muted">每个目标对应一项活动、一个评价任务和具体判据。任务与判据由教师设计，需结合实际学情核对。</p>
+        <template v-if="draft.pathway && !draft.alignments.length">
+          <button type="button" class="button secondary" :disabled="working" @click="previewCurrentGoals">预览本路径的目标对应示例</button>
+          <div v-if="previewGoals && previewGoals.id === draft.pathway" class="plan-preview">
+            <p v-for="row in previewGoals.alignments" :key="row.goal">{{ row.goal }} · {{ row.activity }} · {{ row.task }} · {{ row.criterion }}</p>
+            <button type="button" class="button secondary" @click="draft.alignments = clone(previewGoals.alignments); previewGoals = undefined">采用对应示例</button>
+          </div>
+        </template>
         <fieldset v-for="(row, index) in draft.alignments" :key="index" class="plan-step" :aria-label="`对应记录 ${index + 1}`">
           <div class="form-grid plan-fields">
             <label class="field">学习目标<input v-model="row.goal" maxlength="200"></label>
@@ -400,10 +471,22 @@ onUnmounted(() => {
             </select></label>
             <label class="field">评价任务或学生产出<textarea v-model="row.task" rows="2" maxlength="1600"></textarea></label>
             <label class="field">达成判据<textarea v-model="row.criterion" rows="2" maxlength="1600"></textarea></label>
+            <details class="full-width chain-citation">
+              <summary>选择本目标的原文依据 · 已选 {{ row.passage_ids.length }} 条</summary>
+              <p v-if="!goalSources.length" class="muted">请先在「关联原文依据」中选择摘录并保存教案。</p>
+              <label v-for="ref in goalSources" :key="ref.passage.id" class="plan-cloud">
+                <input v-model="row.passage_ids" type="checkbox" :value="ref.passage.id"
+                  :disabled="ref.status !== 'verified' && !row.passage_ids.includes(ref.passage.id)">
+                {{ ref.document.title }} · {{ ref.passage.section }} {{ ref.passage.pdf_page ? '· PDF 第 ' + ref.passage.pdf_page + ' 页' : '' }}
+                {{ ref.status !== 'verified' ? '（待复核）' : '' }}
+              </label>
+              <button v-for="id in row.passage_ids.filter(id => !goalSources.some(ref => ref.passage.id === id))" :key="id" type="button"
+                class="text-button" @click="row.passage_ids = row.passage_ids.filter(entry => entry !== id)">移除已失联摘录 {{ id }}</button>
+            </details>
           </div>
           <button class="text-button" type="button" @click="draft.alignments.splice(index, 1)">移除对应记录</button>
         </fieldset>
-        <button v-if="draft.alignments.length < 12" class="button secondary" type="button" @click="draft.alignments.push({ goal: '', activity: '', task: '', criterion: '' })">添加对应记录</button>
+        <button v-if="draft.alignments.length < 12" class="button secondary" type="button" @click="draft.alignments.push({ goal: '', activity: '', task: '', criterion: '', passage_ids: [] })">添加对应记录</button>
       </section>
 
       <section class="panel chain-card">
@@ -490,7 +573,9 @@ onUnmounted(() => {
         <div v-if="previewPath" class="plan-preview">
           <p>{{ previewPath.description }}</p>
           <ul><li v-for="step in previewPath.activities" :key="step.name">{{ step.name }}（{{ step.minutes }} 分钟）{{ step.outcome }}</li></ul>
-          <button class="button secondary" type="button" @click="applyPath">采用这条路径</button>
+          <p v-for="row in previewPath.alignments" :key="row.goal">{{ row.goal }} · {{ row.activity }} · {{ row.criterion }}</p>
+          <button class="button secondary" type="button" @click="applyPath(false)">仅替换教学过程</button>
+          <button class="button secondary" type="button" @click="applyPath(true)">替换过程和目标对应记录</button>
           <button class="text-button" type="button" @click="previewPath = undefined">关闭预览</button>
         </div>
         <p class="muted plan-total">共 {{ draft.activities.reduce((total, step) => total + (Number(step.minutes) || 0), 0) }} / {{ draft.duration }} 分钟</p>
@@ -519,6 +604,26 @@ onUnmounted(() => {
     <div v-else-if="panel === 'quality'" class="plan-stack">
       <p class="muted">规则检查依据已保存的版本 {{ saved.version }}。教学适切性由教师复核。</p>
       <p v-if="dirty" class="message error">请保存当前修改，再核对最新结果。</p>
+      <section ref="goalSection" class="panel chain-card">
+        <h2>逐项目标与评价</h2>
+        <div v-if="saved.goal_example" class="plan-preview">
+          <p>以下是示例，尚未加入教案。检查结果和导出文件仍以已保存的版本为准。</p>
+          <button type="button" class="button secondary" :disabled="dirty || saving || working" @click="saveExample">采用示例并保存新版本</button>
+        </div>
+        <p v-else-if="!goalDetails.length" class="citation-warning">尚未建立逐项目标对应。请在「编辑教案」的「目标与评价对应」中添加记录。</p>
+        <p v-else class="muted">展开目标，核对活动、判据和原文。任务与判据属于教学设计建议。</p>
+        <details v-for="({ row, refs, warnings }, i) in goalDetails" :key="i" :open="i + 1 === initialGoal" class="chain-citation">
+          <summary>{{ i + 1 }}. {{ row.goal || '学习目标待填写' }} <span class="status" :class="{ pending: warnings.length }">{{ warnings.length ? '待复核' : refs.length + ' 条原文' }}</span></summary>
+          <p>课堂环节　{{ row.activity || '待选择' }}</p>
+          <p>评价任务　{{ row.task || '待补充' }}</p>
+          <p>达成判据　{{ row.criterion || '待补充' }}</p>
+          <p v-for="warning in warnings" :key="warning" class="citation-warning">{{ warning }}</p>
+          <KnowledgeCitation v-for="ref in refs" :key="ref.passage.id" :passage="ref.passage" :document="ref.document" :source-changed="ref.status === 'changed'">
+            <p>{{ ref.reason }}</p>
+            <p v-if="ref.status !== 'verified'" class="citation-warning">{{ teachingStatus[ref.status] }}</p>
+          </KnowledgeCitation>
+        </details>
+      </section>
       <div class="quality-grid">
         <article v-for="item in saved.quality" :key="item.dimension" class="panel quality-card">
           <header><h2>{{ item.dimension }}</h2><span class="status" :class="{pending:item.result !== '通过'}">{{ item.result }}</span></header>

@@ -178,7 +178,7 @@ function showSaved(id: string) {
           <p v-if="error" class="message error" role="alert">{{ error }}</p>
           <ModelSettings v-if="onSettings" />
           <WorkspaceMembers v-else-if="onMembers && account.role === 'admin'" />
-          <PlanningEditor v-else-if="planKey" :plan-key="planKey" :key="planKey" />
+          <PlanningEditor v-else-if="planKey" :plan-key="planKey" :query-string="queryString" :key="route" />
           <PlanningWorkspace v-else-if="onPlanning" />
           <MaterialsLibrary v-else-if="onMaterials" />
           <TeachingAids v-else-if="onAids" :aid-id="aidId" :key="aidId" />
