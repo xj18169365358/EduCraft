@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+from http.client import HTTPConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -8,8 +9,6 @@ import socket
 import subprocess
 import sys
 import time
-from urllib.error import URLError
-from urllib.request import ProxyHandler, build_opener
 import webbrowser
 
 
@@ -77,6 +76,20 @@ def prepare_frontend():
     build_marker.write_text(build_hash, encoding="utf-8")
 
 
+def workbench_ready(port, *, default_only=False):
+    connection = HTTPConnection("127.0.0.1", port, timeout=1)
+    try:
+        connection.request("GET", "/api/health")
+        response = connection.getresponse()
+        if response.status != 200 or (default_only and response.getheader("X-EduCraft-Workspace") != "default"):
+            return False
+        return json.loads(response.read(512)) == {"service": "educraft", "status": "ready"}
+    except (OSError, HTTPException, ValueError):
+        return False
+    finally:
+        connection.close()
+
+
 def run_server(python, port, data_dir, open_browser):
     address = f"http://127.0.0.1:{port}"
     command = [python, "-m", "educraft.server", "--port", str(port)]
@@ -84,18 +97,14 @@ def run_server(python, port, data_dir, open_browser):
         command += ["--data-dir", str(data_dir.resolve())]
     child = subprocess.Popen(command, cwd=ROOT)
     try:
-        opener = build_opener(ProxyHandler({}))
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline and child.poll() is None:
-            try:
-                with opener.open(f"{address}/api/health", timeout=1) as response:
-                    if json.load(response) == {"service": "educraft", "status": "ready"}:
-                        print(f"EduCraft 已启动。浏览器地址 {address}，按 Ctrl+C 停止。", flush=True)
-                        if open_browser:
-                            webbrowser.open(address)
-                        return child.wait()
-            except (URLError, OSError, ValueError):
-                time.sleep(0.15)
+            if workbench_ready(port):
+                print(f"EduCraft 已启动。浏览器地址 {address}，按 Ctrl+C 停止。", flush=True)
+                if open_browser:
+                    webbrowser.open(address)
+                return child.wait()
+            time.sleep(0.15)
         raise RuntimeError("工作台未能启动。请查看窗口里的错误信息。")
     except KeyboardInterrupt:
         return 0
@@ -125,7 +134,13 @@ def main():
         try:
             probe.bind(("127.0.0.1", args.port))
         except OSError:
-            raise RuntimeError(f"端口 {args.port} 已被占用。若工作台已打开，可直接使用浏览器。") from None
+            address = f"http://127.0.0.1:{args.port}"
+            if not args.data_dir and not args.no_browser and workbench_ready(args.port, default_only=True):
+                print(f"EduCraft 已在运行，正在打开 {address}", flush=True)
+                if webbrowser.open(address):
+                    return 0
+                raise RuntimeError(f"请在浏览器地址栏输入 {address}。") from None
+            raise RuntimeError(f"端口 {args.port} 已被占用。请检查原有启动窗口，或用 --port 指定其他端口。") from None
     STATE.mkdir(exist_ok=True)
     python = prepare_python()
     prepare_frontend()
