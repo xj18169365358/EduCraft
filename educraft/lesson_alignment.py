@@ -97,6 +97,27 @@ def worked_alignments(db: Session, key: str, path: str, evidence: dict) -> list[
     ]
 
 
+def pending_reviews(before: dict, after: dict, previous: list[int]) -> list[int]:
+    """Carry review requests across autosaves, including rows moved by a deletion."""
+    pending = []
+    context_changed = any(before[k] != after[k] for k in ("goals", "assessment", "grade", "school_system"))
+    for i, row in enumerate(after["alignments"]):
+        if not row["passage_ids"]:
+            continue
+        same = [j for j, old in enumerate(before["alignments"]) if old == row]
+        activity = row["activity"]
+        old_steps = [step for step in before["activities"] if step["name"] == activity]
+        new_steps = [step for step in after["activities"] if step["name"] == activity]
+        if same:
+            changed = any(j in previous for j in same) or old_steps != new_steps
+        else:
+            changed = any(set(old["passage_ids"]).intersection(row["passage_ids"])
+                          for old in before["alignments"])
+        if changed or (same and context_changed):
+            pending.append(i)
+    return pending
+
+
 def check_alignments(data: dict, evidence: dict) -> list[dict]:
     activities = Counter(step["name"] for step in data["activities"] if step["name"])
     links = {}
@@ -125,5 +146,7 @@ def check_alignments(data: dict, evidence: dict) -> list[dict]:
                 warnings.append("关联原文需要复核，请检查版本、效力或可访问性。")
         if not indexes:
             warnings.append("该目标暂无直接原文依据。")
+        if len(results) in evidence.get("pending_goals", []):
+            warnings.append("目标、活动或评价有改动，请重新核对与原文的关系。")
         results.append({"references": indexes, "warnings": list(dict.fromkeys(warnings))})
     return results

@@ -15,7 +15,7 @@ from .knowledge import (
 )
 from .knowledge_models import KnowledgeDocument, KnowledgePassage
 from .material_models import PrivateMaterial
-from .lesson_alignment import check_alignments, worked_alignments
+from .lesson_alignment import check_alignments, pending_reviews, worked_alignments
 from .planning_models import LessonPlan, LessonPlanVersion
 from .teaching import ChainError, create_example, revision, view_chain
 
@@ -124,6 +124,7 @@ class UpdatePlan(BaseModel):
     base_version: Annotated[int, Field(ge=1)]
     data: PlanData
     refresh_evidence: bool = False
+    confirm_goal: Annotated[int, Field(ge=0, lt=12)] | None = None
 
 
 @lru_cache(maxsize=1)
@@ -212,7 +213,7 @@ def grade_stage(grade: str, school_system: str = "") -> str:
     raise ChainError("请选择小学一年级至初中九年级。", 422)
 
 
-def custom_evidence(db: Session, data: PlanData, earlier: LessonPlanVersion | None = None) -> dict:
+def custom_evidence(db: Session, data: PlanData, earlier: LessonPlanVersion | None = None, *, supplement: bool = False) -> dict:
     stage = grade_stage(data.grade, data.school_system)
     if data.subject is None or data.pathway:
         raise ChainError("请选择学科。自建教案的课堂流程由教师编辑。", 422)
@@ -225,7 +226,8 @@ def custom_evidence(db: Session, data: PlanData, earlier: LessonPlanVersion | No
     unpublished = pending_publication(db, {doc.id for _, doc in rows})
     trusts = latest_trust_reviews(db, {doc.id for _, doc in rows})
     policies = latest_policy_reviews(db, {doc.id for _, doc in rows if doc.kind == "policy"})
-    previous = {(item["passage"]["id"], item["use"]): item for item in earlier.evidence["references"]} if earlier else {}
+    previous = {(item["passage"]["id"], item["use"]): item for item in earlier.evidence["references"]
+                if not supplement or item.get("supplement")} if earlier else {}
     references = []
     for item in data.citations:
         use = EVIDENCE_USES[item.use]
@@ -241,6 +243,9 @@ def custom_evidence(db: Session, data: PlanData, earlier: LessonPlanVersion | No
             raise ChainError("所选摘录不存在。请从知识库重新选择。", 422)
         if doc_info["subject"] not in ("general", data.subject) or passage_stage not in ("all", stage):
             raise ChainError("所选摘录与教案的学科或学段不符。请移除该关联，或调整教案的年级和学科。", 422)
+        quote = old_reference["passage"] if old_reference else passage_info(*pair)
+        if quote.get("grades") and data.grade not in quote["grades"]:
+            raise ChainError("这条学业质量描述对应" + "、".join(quote["grades"]) + "，请按实际年级重新选择。", 422)
         if doc_info["kind"] == "policy" and doc_info["region"] not in ("national", data.region):
             raise ChainError("地方政策的适用地区与教案不符。请调整地区或移除此依据。", 422)
         if doc_info["kind"] == "policy" and doc_info["region"] == "other" and (doc_info.get("source_profile") or {}).get("region_note") != data.region_name:
@@ -324,6 +329,26 @@ def create_plan(db: Session, owner: int, key: str) -> LessonPlan:
     return plan
 
 
+def starter_evidence(db: Session, plan: LessonPlan, request: UpdatePlan, earlier: LessonPlanVersion) -> dict:
+    starter = starter_catalog()[plan.template_key]
+    data = request.data
+    if (data.grade not in starter["grades"] or data.subject is not None
+            or (data.pathway and data.pathway not in starter["paths"])):
+        raise ChainError("示例的学科固定，请选择适用年级和教学路径。", 422)
+    base = snapshot_evidence(db, plan.account_id, plan.template_key) if request.refresh_evidence else earlier.evidence
+    original = [ref for ref in base["references"] if not ref.get("supplement")]
+    scoped = data.model_copy(update={"subject": starter["subject_id"], "pathway": ""})
+    extra = custom_evidence(db, scoped, earlier, supplement=True)
+    for item in extra["references"]:
+        if any(item["passage"]["id"] == ref["passage"]["id"] and item["use"] in ref["use"].split("、")
+               for ref in original):
+            raise ChainError("该摘录已由示例关联到此环节。请移除重复选择或改选其他用途。", 422)
+    # Refresh only the example. Teacher additions retain the snapshot they were attached to.
+    return {"chain_version": base["chain_version"], "gaps": base["gaps"],
+            "references": [*original, *({**item, "supplement": True} for item in extra["references"])],
+            **({"textbook": extra["textbook"]} if "textbook" in extra else {})}
+
+
 def save_plan(db: Session, plan: LessonPlan, request: UpdatePlan) -> LessonPlanVersion:
     earlier = plan_version(db, plan)
     conflict = "教案已有更新的保存版本。请先核对最新版本，再合并你的修改。"
@@ -331,16 +356,34 @@ def save_plan(db: Session, plan: LessonPlan, request: UpdatePlan) -> LessonPlanV
         raise ChainError(conflict)
     starter = starter_catalog().get(plan.template_key)
     if starter:
-        if (request.data.grade not in starter["grades"]
-                or (request.data.pathway and request.data.pathway not in starter["paths"])
-                or request.data.citations or request.data.textbook_ref or request.data.subject is not None):
-            raise ChainError("请选择本示例支持的年级和教学路径。自建教案支持选择其他学科和依据。", 422)
-        evidence = snapshot_evidence(db, plan.account_id, plan.template_key) if request.refresh_evidence else earlier.evidence
+        evidence = starter_evidence(db, plan, request, earlier)
     else:
         evidence = custom_evidence(db, request.data, earlier)
     evidence = bind_material(db, plan.account_id, request.data, earlier, evidence)
     data = request.data.model_dump()
-    if data == PlanData.model_validate(earlier.data).model_dump() and evidence == earlier.evidence:
+    before = PlanData.model_validate(earlier.data).model_dump()
+    pending = pending_reviews(before, data, earlier.evidence.get("pending_goals", []))
+    reviews = {str(i): record for i, row in enumerate(data["alignments"])
+               if i not in pending and i < len(before["alignments"]) and before["alignments"][i] == row
+               and (record := earlier.evidence.get("goal_reviews", {}).get(str(i)))}
+    if (starter and data["pathway"] and data["pathway"] != before["pathway"]
+            and data["activities"] == starter["activities"][data["pathway"]]
+            and data["alignments"] == worked_alignments(db, plan.template_key, data["pathway"], evidence)
+            and all(data[k] == starter["common"].get(k, "") for k in ("goals", "assessment", "grade", "school_system"))):
+        pending = []
+    if (index := request.confirm_goal) is not None:
+        if data != before or request.refresh_evidence or index not in pending:
+            raise ChainError("请保存修改，再对照当前版本的原文逐项复核。", 409)
+        clean = {**live_evidence(db, earlier), "pending_goals": []}
+        if check_alignments(data, clean)[index]["warnings"]:
+            raise ChainError("请先补齐活动、任务和可用原文，再确认关联。", 422)
+        pending.remove(index)
+        reviews[str(index)] = {"version": earlier.number + 1, "at": now()}
+    if reviews:
+        evidence = {**evidence, "goal_reviews": reviews}
+    if pending:
+        evidence = {**evidence, "pending_goals": pending}
+    if data == before and evidence == earlier.evidence:
         return earlier
     number = earlier.number + 1
     changed = db.execute(update(LessonPlan).where(
@@ -422,6 +465,7 @@ def plan_view(db: Session, plan: LessonPlan, saved: LessonPlanVersion) -> dict:
     if starter and data.school_system == "five-four":
         evidence["gaps"].append("本示例按六三学制设计，请对照五四学制的学段要求重新核对课标关联。")
     return {"key": plan.template_key, "custom": starter is None,
+            "subject_id": starter["subject_id"] if starter else data.subject,
             "subject": starter["subject"] if starter else SUBJECT_LABELS[data.subject],
             "scope": starter["scope"] if starter else ("小学" if grade_stage(data.grade, data.school_system) == "primary" else "初中"),
             "grades": starter["grades"] if starter else [grade for group in GRADES.values() for grade in group],

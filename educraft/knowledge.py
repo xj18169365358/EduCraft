@@ -23,6 +23,16 @@ from .official_cases import REPORTS
 
 CATALOG = Path(__file__).parent / "data" / "official_knowledge.json"
 EXPANDED_CATALOG = CATALOG.with_name("expanded_knowledge.json")
+QUALITY_CATALOG = CATALOG.with_name("quality_knowledge.json")
+QUALITY_GRADES = {
+    "official:chinese-2022:quality-recital": ["三年级", "四年级"],
+    "official:math-2022:quality-explain": ["七年级", "八年级", "九年级"],
+    "official:math-2022:quality-compare": ["七年级", "八年级", "九年级"],
+    "official:english-2022:quality-listen": ["五年级", "六年级"],
+    "official:english-2022:quality-dialogue": ["五年级", "六年级"],
+    "official:science-2022:quality-control": ["三年级", "四年级"],
+    "official:science-2022:quality-design": ["五年级", "六年级"],
+}
 RESEARCH_CATALOG = CATALOG.with_name("reviewed_research.json")
 FEEDBACK_RESEARCH_URL = "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2019.03087/pdf"
 MAX_DOCUMENT_BYTES = 64 * 1024**2
@@ -146,6 +156,7 @@ def passage_info(passage: KnowledgePassage, document: KnowledgeDocument) -> dict
     return {
         "id": passage.id,
         "section": passage.section,
+        "grades": QUALITY_GRADES.get(passage.entry_key, []),
         "stage": passage.stage,
         "body": passage.body,
         "pdf_page": passage.pdf_page,

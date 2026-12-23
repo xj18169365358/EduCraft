@@ -23,7 +23,10 @@ def goal_sources(view: dict, check: dict):
             label += f" · PDF 第 {passage['pdf_page']} 页"
         if passage["print_page"]:
             label += f" · 印刷页 {passage['print_page']}"
-        yield label, passage["original_url"], plan_reference_status(reference)
+        status = plan_reference_status(reference)
+        if check["warnings"] and reference["status"] == "verified":
+            status = "原文已核验，目标关联待复核"
+        yield label, passage["original_url"], status
 
 
 def export_blocks(view: dict):
@@ -73,13 +76,15 @@ def export_blocks(view: dict):
     if data["alignments"]:
         yield "heading", "目标与评价对应", None
         yield "meta", "任务与判据为教学设计建议，需结合教材与学情复核。", None
-        for row, check in zip(data["alignments"], view["evidence"]["goal_checks"], strict=True):
+        for i, (row, check) in enumerate(zip(data["alignments"], view["evidence"]["goal_checks"], strict=True)):
             yield "subheading", row["goal"] or "学习目标待填写", None
             yield "goal-line", "课堂环节　" + (row["activity"] or "待选择"), None
             yield "goal-line", "评价任务　" + (row["task"] or "待填写"), None
             yield "goal-line" if check["references"] else "body", "达成判据　" + (row["criterion"] or "待填写"), None
             for label, url, status in goal_sources(view, check):
                 yield "goal-link", f"目标依据　{label} · {status}", url
+            if review := view["evidence"].get("goal_reviews", {}).get(str(i)):
+                yield "meta", f"目标关联复核记录　版本 {review['version']} · {review['at']}", None
             for warning in check["warnings"]:
                 yield "meta", f"待复核　{warning}", None
     else:
@@ -147,7 +152,7 @@ def excerpt_attribution(source: dict) -> tuple[str, str] | None:
     return None
 
 
-def citation_detail(link: dict) -> str:
+def citation_detail(link: dict, status: str = "") -> str:
     credit = ""
     if attribution := excerpt_attribution(link["document"]):
         label, license_url = attribution
@@ -158,7 +163,7 @@ def citation_detail(link: dict) -> str:
     trust = TRUST_LABELS.get(link.get("trust_classification"), "")
     validity = VALIDITY_LABELS.get(link.get("policy_classification"), "")
     access = "最近一次联网检查未能取得原文" if link.get("access") == "unavailable" else ""
-    detail = " · ".join(part for part in (link["use"], plan_reference_status(link), validity,
+    detail = " · ".join(part for part in (link["use"], status or plan_reference_status(link), validity,
                                          trust, link.get("trust_note"), access, link["reason"]) if part)
     return f'<blockquote>{escape(link["passage"]["body"])}</blockquote>{credit}<p>{escape(detail)}</p>'
 
@@ -188,13 +193,15 @@ def evidence_html(view: dict) -> str:
         sections.append(f'<section><h2>{escape(layer["label"])}</h2><p class="note">{escape(layer["status"])} · '
                         f'{escape(layer["action"])}</p><p>{escape(layer["note"])}</p>{"".join(items)}</section>')
     alignments = []
-    for row, check in zip(view["data"]["alignments"], view["evidence"]["goal_checks"], strict=True):
+    for i, (row, check) in enumerate(zip(view["data"]["alignments"], view["evidence"]["goal_checks"], strict=True)):
         details = [f'<h3>{escape(row["goal"] or "目标待填写")}</h3>']
         for key, name in (("activity", "课堂环节"), ("task", "评价任务"), ("criterion", "达成判据")):
             details.append(f'<p>{name}　{escape(row[key] or "待填写")}</p>')
-        for index, (label, url, _) in zip(check["references"], goal_sources(view, check), strict=True):
+        for index, (label, url, status) in zip(check["references"], goal_sources(view, check), strict=True):
             link = f'<a href="{escape(url, quote=True)}" rel="noreferrer">{escape(label)}</a>' if valid_link(url) else escape(label)
-            details.append(f'<p>目标依据　{link}</p>{citation_detail(sources[index])}')
+            details.append(f'<p>目标依据　{link}</p>{citation_detail(sources[index], status)}')
+        if review := view["evidence"].get("goal_reviews", {}).get(str(i)):
+            details.append(f'<p class="note">目标关联复核记录　版本 {review["version"]} · {escape(review["at"])}</p>')
         details.extend(f'<p>待复核　{escape(message)}</p>' for message in check["warnings"])
         alignments.append("<li>" + "".join(details) + "</li>")
     remaining = "".join(f"<li>{escape(gap)}</li>" for gap in view["evidence"]["gaps"])
